@@ -691,6 +691,14 @@ const documentTypes = {
     secondaryLabel: 'Nama Kegiatan',
     requiresAddress: true,
     templateTitle: 'SURAT UNDANGAN',
+    defaults: {
+      sifat_surat: 'Penting',
+      perihal: 'Undangan',
+      pengirim: 'Guru PJOK Se-Kec.Tanjung',
+      alamat_tujuan: 'di Tempat,',
+      lampiran: '-',
+      waktu: '09.00 - Selesai'
+    },
     help: 'Gunakan menu ini untuk membuat undangan rapat, sosialisasi, pelatihan, atau kegiatan kantor.'
   },
   dispensasi: {
@@ -2166,8 +2174,8 @@ function documentFormHTML(typeKey, row = {}, mode = 'create') {
         </div>`;
         })() : `
         <div class="field full">
-          <label>Isi Surat / Ringkasan</label>
-          <textarea name="isi_surat" rows="8" required placeholder="Tulis isi surat. Data kegiatan di atas akan tampil rapi dengan titik dua sejajar." ${disabled}>${safe(data.isi_surat)}</textarea>
+          <label>${resolvedTypeKey === 'undangan' ? 'Keterangan Tambahan (opsional)' : 'Isi Surat / Ringkasan'}</label>
+          <textarea name="isi_surat" rows="8" ${resolvedTypeKey === 'undangan' ? '' : 'required'} placeholder="${resolvedTypeKey === 'undangan' ? 'Opsional. Tampil setelah data kegiatan, sebelum kalimat penutup.' : 'Tulis isi surat. Data kegiatan di atas akan tampil rapi dengan titik dua sejajar.'}" ${disabled}>${safe(data.isi_surat)}</textarea>
         </div>`}
         <div class="field full">
           <label>Catatan Internal</label>
@@ -3413,33 +3421,50 @@ function buildAssignmentTemplate(row, profile, type, signatureOptions = DEFAULT_
 }
 
 function buildInvitationTemplate(row, profile, type, signatureOptions = DEFAULT_SIGNATURE_RENDER_OPTIONS) {
+  // Format mengikuti surat undangan KKG PJOK SD:
+  // Nomor/Sifat/Lampiran/Hal -> Kepada Yth. (bernomor) -> Dengan hormat -> kalimat pembuka ->
+  // Hari/Tanggal, Waktu, Tempat, Acara -> (keterangan tambahan, opsional) -> penutup -> tanda tangan.
+  const recipients = String(row.pengirim || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  const recipientHtml = recipients.map((name, index) => {
+    const text = `${index + 1}. <strong>${safe(name)}</strong>`;
+    return index === 0
+      ? `<p>Yth. ${text}</p>`
+      : `<p style="margin-left:2.1em;">${text}</p>`;
+  }).join('');
+  const hariTanggal = [row.hari, row.tanggal_kegiatan ? formatDateLong(row.tanggal_kegiatan) : '']
+    .filter(Boolean).join(', ');
+  const extra = String(row.isi_surat || '').trim();
+
   return `
     <article class="pdf-page">
       ${letterhead(profile)}
       <div class="letter-meta-grid">
         <div>${metaTable([
           ['Nomor', row.nomor_surat],
-          ['Lampiran', row.lampiran],
           ['Sifat', row.sifat_surat],
-          ['Perihal', row.perihal]
+          ['Lampiran', row.lampiran],
+          ['Hal', row.perihal]
         ])}</div>
-              </div>
+      </div>
       <div class="recipient">
-        <p>Yth.</p>
-        <p><strong>${safeMultiline(row.pengirim)}</strong></p>
-        ${row.alamat_tujuan ? '<div class="doc-one-enter-gap"></div>' : ''}
+        <p>Kepada</p>
+        ${recipientHtml}
         <p>${safe(row.alamat_tujuan || '')}</p>
       </div>
       <div class="doc-one-enter-gap"></div>
       <div class="body-text">
         <p class="salutation">Dengan hormat,</p>
-        <p class="opening-paragraph">Sehubungan dengan kegiatan <strong>${safe(row.penerima || row.acara)}</strong>, kami mengundang Bapak/Ibu untuk hadir pada:</p>
+        <p class="opening-paragraph">Bersama ini kami mengundang Bapak/Ibu untuk hadir pada kegiatan yang akan diselenggarakan pada:</p>
         <div class="doc-one-enter-gap gap-before-activity"></div>
-        ${buildActivityMeta(row)}
+        ${metaTable([
+          ['Hari/Tanggal', hariTanggal],
+          ['Waktu', row.waktu],
+          ['Tempat', row.tempat],
+          ['Acara', row.acara || row.penerima]
+        ])}
         <div class="doc-one-enter-gap gap-after-activity"></div>
-        ${paragraphText(row.isi_surat)}
-        <div class="doc-one-enter-gap"></div>
-        <p>Demikian undangan ini disampaikan. Atas perhatian dan kehadirannya, kami ucapkan terima kasih.</p>
+        ${extra ? `${paragraphText(extra)}<div class="doc-one-enter-gap"></div>` : ''}
+        <p>Demikian undangan ini kami sampaikan. Atas perhatian dan kesediaan Bapak/Ibu untuk hadir, kami ucapkan terima kasih.</p>
       </div>
       ${signature(profile, row, signatureOptions)}
     </article>
