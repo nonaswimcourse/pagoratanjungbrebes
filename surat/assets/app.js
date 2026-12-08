@@ -693,6 +693,27 @@ const documentTypes = {
     templateTitle: 'SURAT UNDANGAN',
     help: 'Gunakan menu ini untuk membuat undangan rapat, sosialisasi, pelatihan, atau kegiatan kantor.'
   },
+  dispensasi: {
+    title: 'Permohonan Dispensasi',
+    subtitle: 'Buat surat permohonan dispensasi bagi guru yang mengikuti kegiatan, lengkap dengan lampiran daftar nama.',
+    badge: 'Dispensasi',
+    defaultStatus: 'draft',
+    primaryLabel: 'Yth. (Ditujukan Kepada)',
+    secondaryLabel: 'Nama Kegiatan',
+    requiresAddress: true,
+    templateTitle: 'SURAT PERMOHONAN DISPENSASI',
+    help: 'Gunakan menu ini untuk memohon izin dispensasi kepada Kepala Sekolah bagi guru yang mengikuti kegiatan. Daftar guru dapat dilampirkan lewat Lampiran Daftar Nama.',
+    // Nilai awal form baru (hanya saat membuat surat baru, bisa diubah bebas).
+    defaults: {
+      sifat_surat: 'Penting',
+      perihal: 'Permohonan Dispensasi',
+      pengirim: 'Kepala Sekolah Se-Kec.Tanjung',
+      alamat_tujuan: 'di Tempat,',
+      lampiran: '-',
+      waktu: '09.00 - Selesai',
+      isi_surat: 'Dalam rangka mendukung pelaksanaan kegiatan HAORNAS yang diselenggarakan oleh Dinas Pendidikan Kab.Brebes, kami memohon izin dispensasi kepada Bapak/Ibu bagi guru yang masuk dalam daftar terlampir untuk mengikuti kegiatan tersebut.\n\nDemikian surat permohonan dispensasi ini kami sampaikan. Atas perhatian, izin, dan kerja sama Bapak/Ibu, kami ucapkan terima kasih.'
+    }
+  },
   sk: {
     title: 'Surat Keputusan',
     subtitle: 'Buat konsep SK dengan format resmi dan siap dicetak.',
@@ -1641,7 +1662,7 @@ function getFormData(form, typeKey, existing = {}) {
     })()),
     // Surat Keluar memakai 2 kolom form (Paragraf Pembuka/Penutup) yang digabung di sini;
     // jenis surat lain masih memakai 1 kolom "isi_surat" seperti semula.
-    isi_surat: (typeKey === 'keluar')
+    isi_surat: (typeKey === 'keluar' || typeKey === 'dispensasi')
       ? combineIsiSuratFromForm(data.get('isi_surat_pembuka'), data.get('isi_surat_penutup'))
       : data.get('isi_surat')?.trim(),
     hari: data.get('hari')?.trim(),
@@ -2054,7 +2075,8 @@ function previewSignatureInput(input) {
 function documentFormHTML(typeKey, row = {}, mode = 'create') {
   const type = documentTypes[typeKey] || documentTypes.keluar;
   const resolvedTypeKey = typeKey in documentTypes ? typeKey : 'keluar';
-  const data = normalizeDocument({ jenis: resolvedTypeKey, status: type.defaultStatus, ...row });
+  const createDefaults = mode === 'create' ? (type.defaults || {}) : {};
+  const data = normalizeDocument({ jenis: resolvedTypeKey, status: type.defaultStatus, ...createDefaults, ...row });
   const formId = mode === 'edit' ? 'editDocumentForm' : 'documentForm';
   const submitHandler = mode === 'edit'
     ? `saveEditedDocument(event, '${jsAttr(data.id)}')`
@@ -2129,7 +2151,7 @@ function documentFormHTML(typeKey, row = {}, mode = 'create') {
           <label>Acara</label>
           <input name="acara" value="${safe(data.acara)}" placeholder="Contoh: Sosialisasi Hasil Coaching Clinic" ${disabled}>
         </div>
-        ${resolvedTypeKey === 'keluar' ? (() => {
+        ${(resolvedTypeKey === 'keluar' || resolvedTypeKey === 'dispensasi') ? (() => {
           const { pembuka, penutup } = splitIsiSuratForForm(data.isi_surat);
           return `
         <div class="field full">
@@ -3297,6 +3319,7 @@ function buildDocumentHTML(documentRow, renderOptions = {}) {
   if (row.jenis === 'masuk') return buildIncomingTemplate(row, profile, type, signatureOptions);
   if (row.jenis === 'tugas') return buildAssignmentTemplate(row, profile, type, signatureOptions);
   if (row.jenis === 'undangan') return buildInvitationTemplate(row, profile, type, signatureOptions);
+  if (row.jenis === 'dispensasi') return buildDispensationTemplate(row, profile, type, signatureOptions);
   if (row.jenis === 'sk') return buildDecisionTemplate(row, profile, type, signatureOptions);
   return buildOutgoingTemplate(row, profile, type, signatureOptions);
 }
@@ -3417,6 +3440,50 @@ function buildInvitationTemplate(row, profile, type, signatureOptions = DEFAULT_
         ${paragraphText(row.isi_surat)}
         <div class="doc-one-enter-gap"></div>
         <p>Demikian undangan ini disampaikan. Atas perhatian dan kehadirannya, kami ucapkan terima kasih.</p>
+      </div>
+      ${signature(profile, row, signatureOptions)}
+    </article>
+    ${buildLampiranTablePage(row, profile)}
+    ${buildLampiranFotoPage(row)}`;
+}
+
+function buildDispensationTemplate(row, profile, type, signatureOptions = DEFAULT_SIGNATURE_RENDER_OPTIONS) {
+  // Format mengikuti surat permohonan dispensasi KKG PJOK SD:
+  // Nomor/Sifat/Lampiran/Hal -> Yth. -> Dengan hormat -> paragraf pembuka -> data kegiatan
+  // (Hari/Tanggal, Waktu, Tempat) -> paragraf penutup -> tanda tangan.
+  const [firstParagraph, ...restParagraphs] = splitParagraphBlocks(row.isi_surat);
+  const hariTanggal = [row.hari, row.tanggal_kegiatan ? formatDateLong(row.tanggal_kegiatan) : '']
+    .filter(Boolean).join(', ');
+  const activityRows = [
+    ['Hari/Tanggal', hariTanggal],
+    ['Waktu', row.waktu],
+    ['Tempat', row.tempat],
+    ['Acara', row.acara]
+  ];
+  const hasActivity = activityRows.some(([, value]) => String(value || '').trim() !== '');
+
+  return `
+    <article class="pdf-page">
+      ${letterhead(profile)}
+      <div class="letter-meta-grid">
+        <div>${metaTable([
+          ['Nomor', row.nomor_surat],
+          ['Sifat', row.sifat_surat],
+          ['Lampiran', row.lampiran],
+          ['Hal', row.perihal]
+        ])}</div>
+      </div>
+      <div class="recipient">
+        <p>Yth.</p>
+        <p><strong>${safeMultiline(row.pengirim)}</strong></p>
+        <p>${safe(row.alamat_tujuan || '')}</p>
+      </div>
+      <div class="doc-one-enter-gap"></div>
+      <div class="body-text">
+        <p class="salutation">Dengan hormat,</p>
+        ${firstParagraph ? paragraphText(firstParagraph) : ''}
+        ${hasActivity ? `<div class="doc-one-enter-gap"></div>${metaTable(activityRows)}<div class="doc-one-enter-gap"></div>` : ''}
+        ${restParagraphs.map((block) => paragraphText(block)).join('')}
       </div>
       ${signature(profile, row, signatureOptions)}
     </article>
