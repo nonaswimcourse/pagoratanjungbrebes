@@ -677,10 +677,16 @@ const documentTypes = {
     badge: 'Tugas',
     defaultStatus: 'draft',
     primaryLabel: 'Nama Petugas',
-    secondaryLabel: 'Kegiatan / Tujuan Tugas',
+    secondaryLabel: 'Kegiatan / Tujuan Tugas (lanjutan kalimat \"Untuk melaksanakan tugas ...\")',
     requiresAddress: false,
     templateTitle: 'SURAT TUGAS',
-    help: 'Gunakan menu ini untuk menerbitkan surat tugas guru, pengurus, atau pegawai.'
+    defaults: {
+      perihal: 'Surat Tugas',
+      lampiran: '-',
+      waktu: '08.00 - Selesai',
+      isi_surat: 'Demikian surat tugas ini dibuat untuk dilaksanakan dengan penuh tanggung jawab. Atas perhatian dan kerja sama yang baik, kami ucapkan terima kasih.'
+    },
+    help: 'Gunakan menu ini untuk menerbitkan surat tugas guru, pengurus, atau pegawai. Format: penandatangan (dari Pengaturan), data petugas (Nama, NIP, Jabatan, Asal Instansi), kegiatan, Hari/Tanggal, Waktu, Tempat.'
   },
   undangan: {
     title: 'Undangan',
@@ -1665,7 +1671,11 @@ function getFormData(form, typeKey, existing = {}) {
         foto_aktif: data.get('lampiran_foto_aktif') === 'ya',
         foto_judul: data.get('lampiran_foto_judul')?.trim() || 'Lampiran Foto',
         foto_data_url: prevLampiran.foto_data_url || '',
-        foto_name: prevLampiran.foto_name || ''
+        foto_name: prevLampiran.foto_name || '',
+        // Data petugas khusus Surat Tugas (disimpan di JSON ini agar tidak perlu kolom baru di Supabase).
+        tugas_nip: data.get('tugas_nip')?.trim() || '',
+        tugas_jabatan: data.get('tugas_jabatan')?.trim() || '',
+        tugas_instansi: data.get('tugas_instansi')?.trim() || ''
       };
     })()),
     // Surat Keluar memakai 2 kolom form (Paragraf Pembuka/Penutup) yang digabung di sini;
@@ -2119,8 +2129,21 @@ function documentFormHTML(typeKey, row = {}, mode = 'create') {
         </div>
         <div class="field">
           <label>${safe(type.secondaryLabel)}</label>
-          <input name="penerima" required value="${safe(data.penerima)}" placeholder="Isi tujuan atau keterangan utama" ${disabled}>
+          <input name="penerima" required value="${safe(data.penerima)}" placeholder="${resolvedTypeKey === 'tugas' ? 'Contoh: mengikuti Technical Meeting (TM) Pekan Olahraga Pelajar daerah POPDA Tahun 2027 Tingkat Kabupaten Brebes.' : 'Isi tujuan atau keterangan utama'}" ${disabled}>
         </div>
+        ${resolvedTypeKey === 'tugas' ? `
+        <div class="field">
+          <label>NIP Petugas</label>
+          <input name="tugas_nip" value="${safe(lampiranData.tugas_nip)}" placeholder="Contoh: 199608032022211003" ${disabled}>
+        </div>
+        <div class="field">
+          <label>Jabatan Petugas</label>
+          <input name="tugas_jabatan" value="${safe(lampiranData.tugas_jabatan)}" placeholder="Contoh: Guru PJOK" ${disabled}>
+        </div>
+        <div class="field full">
+          <label>Asal Instansi</label>
+          <input name="tugas_instansi" value="${safe(lampiranData.tugas_instansi)}" placeholder="Contoh: SDN Tanjung 03" ${disabled}>
+        </div>` : ''}
         <div class="field full">
           <label>Perihal</label>
           <input name="perihal" required value="${safe(data.perihal)}" placeholder="Tulis perihal surat" ${disabled}>
@@ -2174,8 +2197,8 @@ function documentFormHTML(typeKey, row = {}, mode = 'create') {
         </div>`;
         })() : `
         <div class="field full">
-          <label>${resolvedTypeKey === 'undangan' ? 'Keterangan Tambahan (opsional)' : 'Isi Surat / Ringkasan'}</label>
-          <textarea name="isi_surat" rows="8" ${resolvedTypeKey === 'undangan' ? '' : 'required'} placeholder="${resolvedTypeKey === 'undangan' ? 'Opsional. Tampil setelah data kegiatan, sebelum kalimat penutup.' : 'Tulis isi surat. Data kegiatan di atas akan tampil rapi dengan titik dua sejajar.'}" ${disabled}>${safe(data.isi_surat)}</textarea>
+          <label>${resolvedTypeKey === 'undangan' ? 'Keterangan Tambahan (opsional)' : (resolvedTypeKey === 'tugas' ? 'Kalimat Penutup' : 'Isi Surat / Ringkasan')}</label>
+          <textarea name="isi_surat" rows="8" ${(resolvedTypeKey === 'undangan' || resolvedTypeKey === 'tugas') ? '' : 'required'} placeholder="${resolvedTypeKey === 'undangan' ? 'Opsional. Tampil setelah data kegiatan, sebelum kalimat penutup.' : 'Tulis isi surat. Data kegiatan di atas akan tampil rapi dengan titik dua sejajar.'}" ${disabled}>${safe(data.isi_surat)}</textarea>
         </div>`}
         <div class="field full">
           <label>Catatan Internal</label>
@@ -3113,6 +3136,7 @@ function tembusanListHtml(value) {
 
 function signature(profile, row = {}, options = {}) {
   const signatureOptions = normalizeSignatureOptions(options);
+  options = options || {};
   const rowDataTtd = row?.ttd_data_url || '';
   const rowUrlTtd = row?.ttd_url || '';
   const profileTtd = profile?.ttd_url || profile?.ttd_data_url || '';
@@ -3128,7 +3152,7 @@ function signature(profile, row = {}, options = {}) {
 
   return `
     <div class="signature-block">
-      <p class="signature-date">${safe(profile.kota)}, ${formatDateLong(row.tanggal_surat || todayInput())}</p>
+      ${options.hideDate ? '' : `<p class="signature-date">${safe(profile.kota)}, ${formatDateLong(row.tanggal_surat || todayInput())}</p>`}
       <p class="signature-jabatan">${safe(profile.jabatan)}</p>
       <span class="signature-visual-wrap">
         ${stampHtml}
@@ -3224,7 +3248,8 @@ function parseLampiranData(row) {
     aktif: false, judul: 'Lampiran.1', kolom1_judul: '', kolom1_isi: '', kolom2_judul: '', kolom2_isi: '',
     // Lampiran foto/gambar (opsional, tersedia untuk semua jenis surat). Disimpan sebagai base64 di sini juga
     // supaya tetap tampil di PDF/Word walau Supabase Storage belum aktif.
-    foto_aktif: false, foto_judul: 'Lampiran Foto', foto_data_url: '', foto_name: ''
+    foto_aktif: false, foto_judul: 'Lampiran Foto', foto_data_url: '', foto_name: '',
+    tugas_nip: '', tugas_jabatan: '', tugas_instansi: ''
   };
   try {
     if (!row?.lampiran_data) return fallback;
@@ -3396,25 +3421,52 @@ function buildIncomingTemplate(row, profile, type, signatureOptions = DEFAULT_SI
 }
 
 function buildAssignmentTemplate(row, profile, type, signatureOptions = DEFAULT_SIGNATURE_RENDER_OPTIONS) {
+  // Format mengikuti Surat Tugas KKG PJOK SD:
+  // Judul + Nomor -> "Yang bertanda tangan dibawah ini" (Nama, Jabatan penandatangan) ->
+  // "Dengan ini memberikan tugas kepada" (Nama, NIP, Jabatan, Asal Instansi) ->
+  // "Untuk melaksanakan tugas ..." -> Hari/Tanggal, Waktu, Tempat -> penutup -> tanda tangan.
+  const lampiran = parseLampiranData(row);
+  // Tanggal tanpa nol di depan (contoh: "4 Januari 2027"), sesuai format surat tugas.
+  const hariTanggal = [row.hari, row.tanggal_kegiatan ? String(formatDateLong(row.tanggal_kegiatan)).replace(/^0(\d\s)/, '$1') : '']
+    .filter(Boolean).join(', ');
+  const kegiatan = String(row.penerima || '').trim().replace(/[.\s]+$/, '');
+  const penutup = String(row.isi_surat || '').trim()
+    || 'Demikian surat tugas ini dibuat untuk dilaksanakan dengan penuh tanggung jawab. Atas perhatian dan kerja sama yang baik, kami ucapkan terima kasih.';
+
   return `
     <article class="pdf-page">
       ${letterhead(profile)}
       <h2 class="template-title">${safe(type.templateTitle)}</h2>
-      <p class="center-text">Nomor: ${safe(row.nomor_surat)}</p>
+      <p class="center-text">Nomor : ${safe(row.nomor_surat)}</p>
+      <div class="doc-one-enter-gap"></div>
       <div class="body-text">
-        <p>Yang bertanda tangan di bawah ini memberikan tugas kepada:</p>
-        ${metaTable([
-          ['Nama Petugas', row.pengirim],
-          ['Kegiatan/Tujuan', row.penerima],
-          ['Tanggal Surat', formatDateLong(row.tanggal_surat)],
-          ['Perihal', row.perihal]
-        ])}
-        ${buildActivityMeta(row)}
-        ${paragraphText(row.isi_surat)}
+        <p>Yang bertanda tangan dibawah ini:</p>
         <div class="doc-one-enter-gap"></div>
-        <p>Surat tugas ini dibuat untuk dilaksanakan dengan penuh tanggung jawab.</p>
+        ${metaTable([
+          ['Nama', profile.kepala_nama],
+          ['Jabatan', profile.jabatan]
+        ])}
+        <div class="doc-one-enter-gap"></div>
+        <p>Dengan ini memberikan tugas kepada:</p>
+        <div class="doc-one-enter-gap"></div>
+        ${metaTable([
+          ['Nama', row.pengirim],
+          ['NIP', lampiran.tugas_nip],
+          ['Jabatan', lampiran.tugas_jabatan],
+          ['Asal Instansi', lampiran.tugas_instansi]
+        ])}
+        <div class="doc-one-enter-gap"></div>
+        <p>Untuk melaksanakan tugas ${safe(kegiatan)}${kegiatan ? '.' : ''}</p>
+        <div class="doc-one-enter-gap"></div>
+        ${metaTable([
+          ['Hari/Tanggal', hariTanggal],
+          ['Waktu', row.waktu],
+          ['Tempat', row.tempat]
+        ])}
+        <div class="doc-one-enter-gap"></div>
+        ${paragraphText(penutup)}
       </div>
-      ${signature(profile, row, signatureOptions)}
+      ${signature(profile, row, { ...signatureOptions, hideDate: true })}
     </article>
     ${buildLampiranTablePage(row, profile)}
     ${buildLampiranFotoPage(row)}`;
