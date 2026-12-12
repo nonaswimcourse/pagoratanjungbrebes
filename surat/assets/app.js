@@ -1675,7 +1675,8 @@ function getFormData(form, typeKey, existing = {}) {
         // Data petugas khusus Surat Tugas (disimpan di JSON ini agar tidak perlu kolom baru di Supabase).
         tugas_nip: data.get('tugas_nip')?.trim() || '',
         tugas_jabatan: data.get('tugas_jabatan')?.trim() || '',
-        tugas_instansi: data.get('tugas_instansi')?.trim() || ''
+        tugas_instansi: data.get('tugas_instansi')?.trim() || '',
+        undangan_pembuka: data.get('undangan_pembuka')?.trim() || ''
       };
     })()),
     // Surat Keluar memakai 2 kolom form (Paragraf Pembuka/Penutup) yang digabung di sini;
@@ -2182,6 +2183,12 @@ function documentFormHTML(typeKey, row = {}, mode = 'create') {
           <label>Acara</label>
           <input name="acara" value="${safe(data.acara)}" placeholder="Contoh: Sosialisasi Hasil Coaching Clinic" ${disabled}>
         </div>
+        ${resolvedTypeKey === 'undangan' ? `
+        <div class="field full">
+          <label>Kalimat Pembuka</label>
+          <textarea name="undangan_pembuka" rows="3" ${disabled}>${safe(lampiranData.undangan_pembuka || DEFAULT_UNDANGAN_PEMBUKA)}</textarea>
+          <small class="field-hint">Tampil setelah "Dengan hormat,". Jika dikosongkan, kalimat bawaan yang dipakai.</small>
+        </div>` : ''}
         ${(resolvedTypeKey === 'keluar' || resolvedTypeKey === 'dispensasi') ? (() => {
           const { pembuka, penutup } = splitIsiSuratForForm(data.isi_surat);
           return `
@@ -3243,13 +3250,17 @@ function combineIsiSuratFromForm(pembuka, penutup) {
 
 // === Lampiran daftar nama (tersedia untuk semua jenis surat) ===
 // Disimpan sebagai JSON string di kolom lampiran_data agar tidak perlu banyak kolom baru di Supabase.
+// Kalimat pembuka bawaan surat undangan (bisa diubah per surat lewat form).
+const DEFAULT_UNDANGAN_PEMBUKA = 'Bersama ini kami mengundang Bapak/Ibu Guru PJOK SD Se-Kec.Tanjung untuk hadir pada kegiatan yang akan diselenggarakan pada:';
+
 function parseLampiranData(row) {
   const fallback = {
     aktif: false, judul: 'Lampiran.1', kolom1_judul: '', kolom1_isi: '', kolom2_judul: '', kolom2_isi: '',
     // Lampiran foto/gambar (opsional, tersedia untuk semua jenis surat). Disimpan sebagai base64 di sini juga
     // supaya tetap tampil di PDF/Word walau Supabase Storage belum aktif.
     foto_aktif: false, foto_judul: 'Lampiran Foto', foto_data_url: '', foto_name: '',
-    tugas_nip: '', tugas_jabatan: '', tugas_instansi: ''
+    tugas_nip: '', tugas_jabatan: '', tugas_instansi: '',
+    undangan_pembuka: ''
   };
   try {
     if (!row?.lampiran_data) return fallback;
@@ -3499,7 +3510,7 @@ function buildInvitationTemplate(row, profile, type, signatureOptions = DEFAULT_
       <div class="doc-one-enter-gap"></div>
       <div class="body-text">
         <p class="salutation">Dengan hormat,</p>
-        <p class="opening-paragraph">Bersama ini kami mengundang Bapak/Ibu Guru PJOK SD Se-Kec.Tanjung untuk hadir pada kegiatan yang akan diselenggarakan pada:</p>
+        <p class="opening-paragraph">${safeMultiline(parseLampiranData(row).undangan_pembuka || DEFAULT_UNDANGAN_PEMBUKA)}</p>
         <div class="doc-one-enter-gap gap-before-activity"></div>
         ${metaTable([
           ['Hari/Tanggal', hariTanggal],
