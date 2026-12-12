@@ -3474,15 +3474,8 @@ function buildAssignmentTemplate(row, profile, type, signatureOptions = DEFAULT_
 
 function buildInvitationTemplate(row, profile, type, signatureOptions = DEFAULT_SIGNATURE_RENDER_OPTIONS) {
   // Format mengikuti surat undangan KKG PJOK SD:
-  // Nomor/Sifat/Lampiran/Hal -> Kepada Yth. (bernomor) -> Dengan hormat -> kalimat pembuka ->
+  // Nomor/Sifat/Lampiran/Hal -> Yth. (sama seperti surat permohonan) -> Dengan hormat -> kalimat pembuka ->
   // Hari/Tanggal, Waktu, Tempat, Acara -> (keterangan tambahan, opsional) -> penutup -> tanda tangan.
-  const recipients = String(row.pengirim || '').split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
-  const recipientHtml = recipients.map((name, index) => {
-    const text = `${index + 1}. <strong>${safe(name)}</strong>`;
-    return index === 0
-      ? `<p>Yth. ${text}</p>`
-      : `<p style="margin-left:2.1em;">${text}</p>`;
-  }).join('');
   const hariTanggal = [row.hari, row.tanggal_kegiatan ? formatDateLong(row.tanggal_kegiatan) : '']
     .filter(Boolean).join(', ');
   const extra = String(row.isi_surat || '').trim();
@@ -3499,8 +3492,8 @@ function buildInvitationTemplate(row, profile, type, signatureOptions = DEFAULT_
         ])}</div>
       </div>
       <div class="recipient">
-        <p>Kepada</p>
-        ${recipientHtml}
+        <p>Yth.</p>
+        <p><strong>${safeMultiline(row.pengirim)}</strong></p>
         <p>${safe(row.alamat_tujuan || '')}</p>
       </div>
       <div class="doc-one-enter-gap"></div>
