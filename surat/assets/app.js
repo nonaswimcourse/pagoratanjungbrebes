@@ -1959,6 +1959,8 @@ function getFormData(form, typeKey, existing = {}) {
         foto_judul: data.get('lampiran_foto_judul')?.trim() || 'Lampiran Foto',
         foto_data_url: prevLampiran.foto_data_url || '',
         foto_name: prevLampiran.foto_name || '',
+        // Tanggal selesai kegiatan (kosong = satu hari).
+        tanggal_selesai: data.get('tanggal_selesai')?.trim() || '',
         // Data petugas khusus Surat Tugas (disimpan di JSON ini agar tidak perlu kolom baru di Supabase).
         tugas_nip: data.get('tugas_nip')?.trim() || '',
         tugas_jabatan: data.get('tugas_jabatan')?.trim() || '',
@@ -1972,7 +1974,10 @@ function getFormData(form, typeKey, existing = {}) {
     isi_surat: (typeKey === 'keluar' || typeKey === 'dispensasi')
       ? combineIsiSuratFromForm(data.get('isi_surat_pembuka'), data.get('isi_surat_penutup'))
       : data.get('isi_surat')?.trim(),
-    hari: data.get('hari')?.trim(),
+    // Nama hari dihitung dari tanggal mulai.
+    hari: data.get('tanggal_kegiatan')
+      ? new Date(`${data.get('tanggal_kegiatan')}T00:00:00`).toLocaleDateString('id-ID', { weekday: 'long' })
+      : (existing.hari || ''),
     tanggal_kegiatan: data.get('tanggal_kegiatan')?.trim(),
     waktu: data.get('waktu')?.trim(),
     tempat: data.get('tempat')?.trim(),
@@ -2455,12 +2460,14 @@ function documentFormHTML(typeKey, row = {}, mode = 'create') {
           <input name="lampiran" value="${safe(data.lampiran)}" placeholder="Contoh: 1 berkas / -" ${disabled}>
         </div>
         <div class="field">
-          <label>Hari Kegiatan</label>
-          <input name="hari" value="${safe(data.hari)}" placeholder="Contoh: Rabu" ${disabled}>
+          <label>Tanggal Mulai Kegiatan</label>
+          <input type="date" name="tanggal_kegiatan" value="${safe(data.tanggal_kegiatan)}" onchange="this.form.elements.tanggal_selesai.min=this.value" ${disabled}>
+          <small class="field-hint">Nama hari terisi otomatis dari tanggal.</small>
         </div>
         <div class="field">
-          <label>Tanggal Kegiatan</label>
-          <input type="date" name="tanggal_kegiatan" value="${safe(data.tanggal_kegiatan)}" ${disabled}>
+          <label>Tanggal Selesai Kegiatan</label>
+          <input type="date" name="tanggal_selesai" value="${safe(parseLampiranData(data).tanggal_selesai || '')}" min="${safe(data.tanggal_kegiatan || '')}" ${disabled}>
+          <small class="field-hint">Kosongkan jika kegiatan hanya satu hari.</small>
         </div>
         <div class="field">
           <label>Waktu</label>
@@ -3499,11 +3506,53 @@ function paragraphText(value) {
   return lines.map((line) => `<p>${line || '&nbsp;'}</p>`).join('');
 }
 
+// ============ FORMAT WAKTU PELAKSANAAN (seragam untuk semua template) ============
+// Satu hari : Senin, 14 Desember 2026
+// Beberapa  : Senin s.d. Rabu, 14 s.d. 16 Desember 2026
+function formatHariTanggal(row) {
+  const toDate = (value) => {
+    const date = new Date(`${String(value || '').trim()}T00:00:00`);
+    return Number.isNaN(date.getTime()) ? null : date;
+  };
+  const start = toDate(row.tanggal_kegiatan);
+  // Surat lama tanpa tanggal: tampilkan hari yang tersimpan.
+  if (!start) return String(row.hari || '').trim();
+
+  const end = toDate(parseLampiranData(row).tanggal_selesai);
+  const dayName = (date) => date.toLocaleDateString('id-ID', { weekday: 'long' });
+  const month = (date) => date.toLocaleDateString('id-ID', { month: 'long' });
+  const full = (date) => `${date.getDate()} ${month(date)} ${date.getFullYear()}`;
+  if (!end || end <= start) return `${dayName(start)}, ${full(start)}`;
+
+  let from = full(start);
+  if (start.getFullYear() === end.getFullYear()) {
+    from = start.getMonth() === end.getMonth() ? String(start.getDate()) : `${start.getDate()} ${month(start)}`;
+  }
+  return `${dayName(start)} s.d. ${dayName(end)}, ${from} s.d. ${full(end)}`;
+}
+
+// "08.00 - Selesai" / "8:00-12:00" -> "08.00 WIB s.d. Selesai" / "08.00 s.d. 12.00 WIB".
+// Isian lain (misalnya "Ba'da Zuhur") ditampilkan apa adanya.
+function formatWaktuPelaksanaan(value) {
+  const text = String(value || '').trim();
+  const match = text.match(/^(?:pukul\s*)?(\d{1,2})[.:](\d{2})\s*(WIB)?(?:\s*(?:-|–|—|s\.?\s*\/?\s*d\.?|sampai(?:\s+dengan)?)\s*(?:(\d{1,2})[.:](\d{2})|(selesai))\s*(WIB)?)?$/i);
+  if (!match) return text;
+  const [, h1, m1, , h2, m2, selesai] = match;
+  const start = `${h1.padStart(2, '0')}.${m1}`;
+  if (selesai) return `${start} WIB s.d. Selesai`;
+  return h2 ? `${start} s.d. ${h2.padStart(2, '0')}.${m2} WIB` : `${start} WIB`;
+}
+
+function activityTimeRows(row) {
+  return [
+    ['Hari/Tanggal', formatHariTanggal(row)],
+    ['Waktu', formatWaktuPelaksanaan(row.waktu)]
+  ];
+}
+
 function buildActivityMeta(row) {
   return metaTable([
-    ['Hari', row.hari],
-    ['Tanggal', row.tanggal_kegiatan ? formatDateLong(row.tanggal_kegiatan) : ''],
-    ['Waktu', row.waktu],
+    ...activityTimeRows(row),
     ['Tempat', row.tempat],
     ['Acara', row.acara]
   ]);
@@ -3575,7 +3624,7 @@ function parseLampiranData(row) {
     // Lampiran foto/gambar (opsional, tersedia untuk semua jenis surat). Disimpan sebagai base64 di sini juga
     // supaya tetap tampil di PDF/Word walau Supabase Storage belum aktif.
     foto_aktif: false, foto_judul: 'Lampiran Foto', foto_data_url: '', foto_name: '',
-    tugas_nip: '', tugas_jabatan: '', tugas_instansi: '',
+    tugas_nip: '', tugas_jabatan: '', tugas_instansi: '', tanggal_selesai: '',
     salam: '', undangan_pembuka: '', undangan_penutup: '', tugas_pengantar: '', tugas_pemberian: '', tugas_pelaksanaan: '',
     sk_pembuka: '', sk_penutup: '', masuk_pembuka: '', masuk_penutup: ''
   };
@@ -3755,9 +3804,6 @@ function buildAssignmentTemplate(row, profile, type, signatureOptions = DEFAULT_
   // "Dengan ini memberikan tugas kepada" (Nama, NIP, Jabatan, Asal Instansi) ->
   // "Untuk melaksanakan tugas ..." -> Hari/Tanggal, Waktu, Tempat -> penutup -> tanda tangan.
   const lampiran = parseLampiranData(row);
-  // Tanggal tanpa nol di depan (contoh: "4 Januari 2027"), sesuai format surat tugas.
-  const hariTanggal = [row.hari, row.tanggal_kegiatan ? String(formatDateLong(row.tanggal_kegiatan)).replace(/^0(\d\s)/, '$1') : '']
-    .filter(Boolean).join(', ');
   const kegiatan = String(row.penerima || '').trim().replace(/[.\s]+$/, '');
   const penutup = String(row.isi_surat || '').trim()
     || 'Demikian surat tugas ini dibuat untuk dilaksanakan dengan penuh tanggung jawab. Atas perhatian dan kerja sama yang baik, kami ucapkan terima kasih.';
@@ -3788,8 +3834,7 @@ function buildAssignmentTemplate(row, profile, type, signatureOptions = DEFAULT_
         <p>${teksSurat(row, 'tugas_pelaksanaan')} ${safe(kegiatan)}${kegiatan ? '.' : ''}</p>
         <div class="doc-one-enter-gap"></div>
         ${metaTable([
-          ['Hari/Tanggal', hariTanggal],
-          ['Waktu', row.waktu],
+          ...activityTimeRows(row),
           ['Tempat', row.tempat]
         ])}
         <div class="doc-one-enter-gap"></div>
@@ -3805,8 +3850,6 @@ function buildInvitationTemplate(row, profile, type, signatureOptions = DEFAULT_
   // Format mengikuti surat undangan KKG PJOK SD:
   // Nomor/Sifat/Lampiran/Hal -> Yth. (sama seperti surat permohonan) -> Dengan hormat -> kalimat pembuka ->
   // Hari/Tanggal, Waktu, Tempat, Acara -> (keterangan tambahan, opsional) -> penutup -> tanda tangan.
-  const hariTanggal = [row.hari, row.tanggal_kegiatan ? formatDateLong(row.tanggal_kegiatan) : '']
-    .filter(Boolean).join(', ');
   const extra = String(row.isi_surat || '').trim();
 
   return `
@@ -3831,8 +3874,7 @@ function buildInvitationTemplate(row, profile, type, signatureOptions = DEFAULT_
         <p class="opening-paragraph">${teksSurat(row, 'undangan_pembuka')}</p>
         <div class="doc-one-enter-gap gap-before-activity"></div>
         ${metaTable([
-          ['Hari/Tanggal', hariTanggal],
-          ['Waktu', row.waktu],
+          ...activityTimeRows(row),
           ['Tempat', row.tempat],
           ['Acara', row.acara || row.penerima]
         ])}
@@ -3851,11 +3893,8 @@ function buildDispensationTemplate(row, profile, type, signatureOptions = DEFAUL
   // Nomor/Sifat/Lampiran/Hal -> Yth. -> Dengan hormat -> paragraf pembuka -> data kegiatan
   // (Hari/Tanggal, Waktu, Tempat) -> paragraf penutup -> tanda tangan.
   const [firstParagraph, ...restParagraphs] = splitParagraphBlocks(row.isi_surat);
-  const hariTanggal = [row.hari, row.tanggal_kegiatan ? formatDateLong(row.tanggal_kegiatan) : '']
-    .filter(Boolean).join(', ');
   const activityRows = [
-    ['Hari/Tanggal', hariTanggal],
-    ['Waktu', row.waktu],
+    ...activityTimeRows(row),
     ['Tempat', row.tempat],
     ['Acara', row.acara]
   ];
