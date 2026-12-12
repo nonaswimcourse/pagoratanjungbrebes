@@ -1611,8 +1611,9 @@ function getAgendaSelection() {
       ? String(a.tanggal_surat).localeCompare(String(b.tanggal_surat))
         || String(a.created_at).localeCompare(String(b.created_at))
       : agendaNumber(a) - agendaNumber(b)));
-  const label = isAll ? 'Semua Surat' : documentTypes[jenis].title;
-  return { jenis, year, rows, title: `Buku Nomor Agenda ${label} Tahun ${year}` };
+  // Judul PDF/cetak mengikuti jenis surat dan tahun yang dipilih.
+  const label = isAll ? 'Surat Masuk dan Keluar' : documentTypes[jenis].title;
+  return { jenis, year, rows, title: `Agenda ${label} Tahun ${year}` };
 }
 
 function agendaColumns(jenis) {
@@ -1665,7 +1666,8 @@ const AGENDA_DOC_CSS = `
   .agenda-doc .letterhead h1{font-size:12.5pt!important;font-weight:bold;line-height:1.4;max-width:520px;margin:0 auto 6px!important;text-align:center;text-transform:uppercase;color:#000}
   .agenda-doc .letterhead p{font-size:8.5pt!important;font-style:italic;line-height:1.3;margin:1px 0;text-align:center;white-space:nowrap;color:#333}
   .agenda-doc .letter-line{border-bottom:3.5px solid #000;margin:7px 0 8px}
-  .agenda-doc h2{font-size:12pt!important;line-height:1.35!important;text-align:center!important;text-transform:uppercase!important;text-decoration:underline!important;margin:10px 0 12px!important;color:#000!important}
+  .agenda-doc h2{font-size:12pt!important;line-height:1.35!important;text-align:center!important;margin:10px 0 12px!important;color:#000!important}
+  .agenda-doc h2 span{display:block!important}
   .agenda-doc table.agenda-table{width:100%!important;min-width:0!important;table-layout:fixed!important;border-collapse:separate!important;border-spacing:0!important;border:0!important;border-top:1px solid #000!important;border-left:1px solid #000!important;border-radius:0!important;margin:0!important}
   .agenda-doc .agenda-table th,.agenda-doc .agenda-table td{border:0!important;border-right:1px solid #000!important;border-bottom:1px solid #000!important;padding:4px 5px!important;text-align:left!important;vertical-align:top!important;color:#000!important;background:#fff!important;font-size:9pt!important;line-height:1.3!important;text-transform:none!important;letter-spacing:0!important;white-space:normal!important;overflow-wrap:break-word!important}
   .agenda-doc .agenda-table th{font-weight:bold!important;text-align:center!important;vertical-align:middle!important}
@@ -1675,7 +1677,7 @@ const AGENDA_DOC_CSS = `
 function agendaDocumentHTML(jenis, rows, title) {
   const profile = cachedProfile || defaultProfile;
   const logoUrl = new URL(profile.logo_url || 'logo.png', window.location.href).href;
-  return `${letterhead({ ...profile, logo_url: logoUrl })}<h2>${safe(title)}</h2>${agendaTableHTML(jenis, rows, 'agenda-table')}`;
+  return `${letterhead({ ...profile, logo_url: logoUrl })}<h2><span>REGISTER SIAP TANJUNG</span><span>${safe(title)}</span></h2>${agendaTableHTML(jenis, rows, 'agenda-table')}`;
 }
 
 function printAgenda() {
