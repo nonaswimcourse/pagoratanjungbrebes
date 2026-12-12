@@ -1365,6 +1365,7 @@ async function navigate(route) {
 
   if (route === 'dashboard') return renderDashboard();
   if (route === 'arsip') return renderArchivePage();
+  if (route === 'agenda') return renderAgendaPage();
   if (route === 'total-surat') { setActiveMenu('dashboard'); return renderDashboardStatPage('total-surat'); }
   if (route === 'surat-aktif') { setActiveMenu('dashboard'); return renderDashboardStatPage('surat-aktif'); }
   if (route === 'menunggu-persetujuan') { setActiveMenu('dashboard'); return renderDashboardStatPage('menunggu-persetujuan'); }
@@ -1503,6 +1504,160 @@ async function fetchDocuments(filter = {}, forceRefresh = false) {
   return rows;
 }
 
+// ============ BUKU NOMOR AGENDA ============
+// Nomor agenda dibuat otomatis, berurutan per jenis surat dan per tahun tanggal surat.
+// Nomor yang sudah tersimpan tidak pernah diubah oleh sistem.
+let agendaRows = [];
+
+function agendaYear(row) {
+  return String(row.tanggal_surat || '').slice(0, 4);
+}
+
+function agendaNumber(row) {
+  return parseInt(row.nomor_agenda, 10) || 0;
+}
+
+// Mengisi nomor_agenda pada baris yang masih kosong, lalu mengembalikan baris yang baru diisi.
+function assignAgendaNumbers(rows) {
+  const last = {};
+  rows.forEach((row) => {
+    const key = `${row.jenis}|${agendaYear(row)}`;
+    last[key] = Math.max(last[key] || 0, agendaNumber(row));
+  });
+  const empty = rows
+    .filter((row) => !agendaNumber(row))
+    .sort((a, b) => String(a.tanggal_surat).localeCompare(String(b.tanggal_surat))
+      || String(a.created_at).localeCompare(String(b.created_at)));
+  empty.forEach((row) => {
+    const key = `${row.jenis}|${agendaYear(row)}`;
+    last[key] = (last[key] || 0) + 1;
+    row.nomor_agenda = String(last[key]).padStart(3, '0');
+  });
+  return empty;
+}
+
+// Hanya memperbarui kolom nomor_agenda, data surat lainnya tidak disentuh.
+async function persistAgendaNumbers(rows) {
+  if (!rows.length) return;
+  const numbers = new Map(rows.map((row) => [String(row.id), row.nomor_agenda]));
+  setLocalDocuments(getLocalDocuments().map((row) => (
+    numbers.has(String(row.id)) ? { ...row, nomor_agenda: numbers.get(String(row.id)) } : row
+  )));
+  if (!supabaseClient) return;
+  for (const row of rows) {
+    try {
+      const { error } = await supabaseClient.from(TABLE_SURAT).update({ nomor_agenda: row.nomor_agenda }).eq('id', row.id);
+      if (error) throw error;
+    } catch (error) {
+      console.warn('Nomor agenda belum tersimpan online:', error);
+    }
+  }
+}
+
+async function ensureAgendaNumber(row) {
+  if (agendaNumber(row)) return row.nomor_agenda;
+  const previousCache = cachedDocuments;
+  const others = (await fetchDocuments({ jenis: row.jenis })).filter((item) => String(item.id) !== String(row.id));
+  cachedDocuments = previousCache;
+  // Surat lama dinomori lebih dulu, baru surat yang sedang disimpan.
+  await persistAgendaNumbers(assignAgendaNumbers(others));
+  const current = { ...row };
+  assignAgendaNumbers([...others, current]);
+  return current.nomor_agenda;
+}
+
+async function renderAgendaPage() {
+  setPageHeader('Buku Nomor Agenda', 'Terisi otomatis dari surat yang dibuat, dikelompokkan menurut jenis surat.');
+  agendaRows = await fetchDocuments();
+  await persistAgendaNumbers(assignAgendaNumbers(agendaRows));
+  const pageContent = el('pageContent');
+  if (!pageContent || currentRoute !== 'agenda') return;
+
+  const thisYear = todayInput().slice(0, 4);
+  const years = Array.from(new Set([thisYear, ...agendaRows.map(agendaYear)])).sort().reverse();
+
+  pageContent.innerHTML = `
+    <div class="panel">
+      <div class="panel-header">
+        <div><h2>Buku Nomor Agenda</h2><p>Pilih jenis surat dan tahun.</p></div>
+        <div class="topbar-actions">
+          <button class="btn secondary" onclick="printAgenda()">Cetak</button>
+          <button class="btn secondary" onclick="exportAgendaCsv()">Export CSV</button>
+        </div>
+      </div>
+      <div class="toolbar">
+        <div><label>Jenis Surat</label><select id="agendaType" onchange="refreshAgendaTable()">
+          ${Object.entries(documentTypes).map(([key, type]) => `<option value="${safe(key)}">${safe(type.title)}</option>`).join('')}
+        </select></div>
+        <div><label>Tahun</label><select id="agendaYearSelect" onchange="refreshAgendaTable()">
+          ${years.map((year) => `<option value="${safe(year)}" ${year === thisYear ? 'selected' : ''}>${safe(year)}</option>`).join('')}
+        </select></div>
+      </div>
+      <div id="agendaTable"></div>
+    </div>`;
+  refreshAgendaTable();
+}
+
+function getAgendaSelection() {
+  const jenis = el('agendaType')?.value || 'masuk';
+  const year = el('agendaYearSelect')?.value || todayInput().slice(0, 4);
+  const rows = agendaRows
+    .filter((row) => row.jenis === jenis && agendaYear(row) === year)
+    .sort((a, b) => agendaNumber(a) - agendaNumber(b));
+  return { jenis, year, rows, title: `Buku Nomor Agenda ${documentTypes[jenis].title} Tahun ${year}` };
+}
+
+function agendaTableHTML(jenis, rows) {
+  const partyLabel = jenis === 'masuk' ? 'Pengirim' : 'Pihak Terkait';
+  return `
+    <table class="data-table">
+      <thead><tr><th>No. Agenda</th><th>Tanggal</th><th>Nomor Surat</th><th>Perihal</th><th>${partyLabel}</th></tr></thead>
+      <tbody>${rows.map((row) => `
+        <tr>
+          <td><strong>${safe(row.nomor_agenda)}</strong></td>
+          <td>${formatDateShort(row.tanggal_surat)}</td>
+          <td>${safe(row.nomor_surat)}</td>
+          <td>${safe(row.perihal)}</td>
+          <td>${safeMultiline(row.pengirim || row.penerima)}</td>
+        </tr>`).join('')}
+      </tbody>
+    </table>`;
+}
+
+function refreshAgendaTable() {
+  const target = el('agendaTable');
+  if (!target) return;
+  const { jenis, rows } = getAgendaSelection();
+  target.innerHTML = rows.length
+    ? `<div class="table-wrap">${agendaTableHTML(jenis, rows)}</div>`
+    : '<div class="empty-state small"><h3>Belum ada data</h3><p>Surat yang dibuat akan otomatis tercatat di sini.</p></div>';
+}
+
+function printAgenda() {
+  const { jenis, rows, title } = getAgendaSelection();
+  if (!rows.length) return showToast('Belum ada data untuk dicetak.', 'warning');
+  const win = window.open('', '_blank');
+  if (!win) return showToast('Izinkan pop-up di browser untuk mencetak.', 'warning');
+  win.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>${safe(title)}</title>
+    <style>@page{size:A4 landscape;margin:12mm}body{font-family:Arial,sans-serif;font-size:11pt}h2,h3{text-align:center;margin:4px 0}
+    table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #000;padding:6px 8px;text-align:left;vertical-align:top}</style></head>
+    <body><h2>${safe(title)}</h2><h3>${safe((cachedProfile || defaultProfile).nama_instansi)}</h3>${agendaTableHTML(jenis, rows)}</body></html>`);
+  win.document.close();
+  win.focus();
+  setTimeout(() => win.print(), 300);
+}
+
+function exportAgendaCsv() {
+  if (!getPerm('export')) return showToast('Role ini tidak dapat export data.', 'error');
+  const { jenis, year, rows } = getAgendaSelection();
+  if (!rows.length) return showToast('Belum ada data untuk diexport.', 'warning');
+  const cell = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
+  const lines = [['No. Agenda', 'Tanggal', 'Nomor Surat', 'Perihal', 'Pihak Terkait']]
+    .concat(rows.map((row) => [row.nomor_agenda, formatDateShort(row.tanggal_surat), row.nomor_surat, row.perihal, row.pengirim || row.penerima]))
+    .map((line) => line.map(cell).join(','));
+  downloadText('\ufeff' + lines.join('\r\n'), `agenda-${jenis}-${year}.csv`, 'text/csv;charset=utf-8;');
+}
+
 async function saveDocumentToStorage(row) {
   const normalized = normalizeDocument({
     ...(row || {}),
@@ -1514,6 +1669,7 @@ async function saveDocumentToStorage(row) {
     ttd_name: row?.ttd_name || ''
   });
   unmarkDocumentDeleted(normalized.id);
+  normalized.nomor_agenda = await ensureAgendaNumber(normalized);
   const localRows = getLocalDocuments().filter((item) => String(item.id) !== String(normalized.id));
 
   const localMirror = { ...normalized, local_only: true };
@@ -1646,6 +1802,11 @@ function getFormData(form, typeKey, existing = {}) {
     id: existing.id || newId(),
     jenis: typeKey in documentTypes ? typeKey : 'keluar',
     nomor_surat: data.get('nomor_surat')?.trim(),
+    // Kosong = diisi otomatis. Jika tahun surat diganti, nomor agenda dihitung ulang untuk tahun itu.
+    nomor_agenda: (existing.id && agendaYear(existing) !== String(data.get('tanggal_surat') || '').slice(0, 4)
+      && data.get('nomor_agenda')?.trim() === String(existing.nomor_agenda || ''))
+      ? ''
+      : (data.get('nomor_agenda')?.trim() || ''),
     tanggal_surat: data.get('tanggal_surat') || todayInput(),
     // Kunci snapshot Tembusan pada saat surat pertama kali disimpan.
     // Jika surat ini sudah punya snapshot sendiri (bukan null), pertahankan apa adanya
@@ -2114,6 +2275,10 @@ function documentFormHTML(typeKey, row = {}, mode = 'create') {
         <div class="field">
           <label>Nomor Surat</label>
           <input name="nomor_surat" required value="${safe(data.nomor_surat)}" placeholder="Contoh: 001/KKG-PJOK/VI/2026" ${disabled}>
+        </div>
+        <div class="field">
+          <label>Nomor Agenda</label>
+          <input name="nomor_agenda" inputmode="numeric" pattern="[0-9]*" value="${safe(data.nomor_agenda)}" placeholder="Otomatis jika dikosongkan" ${disabled}>
         </div>
         <div class="field">
           <label>Tanggal Surat</label>
@@ -5500,6 +5665,9 @@ window.resetAllData = resetAllData;
 window.saveProfile = saveProfile;
 window.saveSettings = saveProfile;
 window.exportCsv = exportCsv;
+window.refreshAgendaTable = refreshAgendaTable;
+window.printAgenda = printAgenda;
+window.exportAgendaCsv = exportAgendaCsv;
 
 document.addEventListener('DOMContentLoaded', () => {
   installExportLayoutFixCss();
