@@ -1632,11 +1632,16 @@ function agendaColumns(jenis) {
 
 function agendaTableHTML(jenis, rows, className = 'data-table') {
   const columns = agendaColumns(jenis);
+  // Lebar kolom PDF/cetak dalam mm (total 170 mm, lebar isi A4 portrait).
+  const widths = jenis === 'all' ? [8, 15, 20, 20, 39, 42, 26] : [16, 21, 46, 55, 32];
+  const isPaper = className === 'agenda-table';
+  const colgroup = isPaper ? `<colgroup>${widths.map((width) => `<col style="width:${width}mm">`).join('')}</colgroup>` : '';
+  const centered = (label) => (isPaper && ['No.', 'No. Agenda', 'Tanggal'].includes(label) ? ' class="center"' : '');
   return `
-    <table class="${className}">
+    <table class="${className}">${colgroup}
       <thead><tr>${columns.map(([label]) => `<th>${label}</th>`).join('')}</tr></thead>
       <tbody>${rows.map((row, index) => `
-        <tr>${columns.map(([, html]) => `<td>${html(row, index)}</td>`).join('')}</tr>`).join('')}
+        <tr>${columns.map(([label, html]) => `<td${centered(label)}>${html(row, index)}</td>`).join('')}</tr>`).join('')}
       </tbody>
     </table>`;
 }
@@ -1652,17 +1657,19 @@ function refreshAgendaTable() {
 
 // Gaya kop surat dan tabel untuk Cetak dan PDF agenda (tidak memengaruhi surat lain).
 const AGENDA_DOC_CSS = `
-  .agenda-doc{background:#fff;color:#000;font-family:'Times New Roman',serif;font-size:10.5pt;box-sizing:border-box}
-  .agenda-doc .letterhead{position:relative;display:block;min-height:2.3cm;margin:0;padding:0}
+  .agenda-doc{background:#fff;color:#000;font-family:'Times New Roman',serif;font-size:11pt;line-height:1.35}
+  .agenda-doc,.agenda-doc *{font-family:'Times New Roman',Tinos,'Liberation Serif',serif!important;letter-spacing:0}
+  .agenda-doc .letterhead{position:relative;display:block;width:100%;min-height:95px;margin:0;padding:0}
   .agenda-doc .letterhead img{position:absolute!important;left:0;top:0;width:1.95cm!important;height:2.24cm!important;min-width:0!important;min-height:0!important;max-width:1.95cm!important;max-height:2.24cm!important;object-fit:contain}
-  .agenda-doc .letterhead>div{width:100%;text-align:center;padding:0 2.3cm;box-sizing:border-box}
-  .agenda-doc .letterhead h1{font-size:13pt!important;line-height:1.35;margin:0 auto 5px!important;max-width:none;text-align:center;text-transform:uppercase;color:#000}
-  .agenda-doc .letterhead p{font-size:9pt!important;font-style:italic;margin:1px 0;text-align:center;color:#000;white-space:normal}
-  .agenda-doc .letter-line{border-bottom:3.5px solid #000;margin:8px 0 10px}
-  .agenda-doc h2{font-size:12.5pt;text-align:center;text-transform:uppercase;margin:0 0 10px;color:#000}
-  .agenda-doc table.agenda-table{width:100%;min-width:0;border-collapse:collapse}
-  .agenda-doc .agenda-table th,.agenda-doc .agenda-table td{border:1px solid #000;padding:5px 7px;text-align:left;vertical-align:top;color:#000;background:#fff;font-size:10pt;text-transform:none;letter-spacing:0;white-space:normal;overflow-wrap:anywhere}
-  .agenda-doc .agenda-table th{font-weight:bold;text-align:center}
+  .agenda-doc .letterhead>div{width:100%;text-align:center;padding:0;box-sizing:border-box}
+  .agenda-doc .letterhead h1{font-size:12.5pt!important;font-weight:bold;line-height:1.4;max-width:520px;margin:0 auto 6px!important;text-align:center;text-transform:uppercase;color:#000}
+  .agenda-doc .letterhead p{font-size:8.5pt!important;font-style:italic;line-height:1.3;margin:1px 0;text-align:center;white-space:nowrap;color:#333}
+  .agenda-doc .letter-line{border-bottom:3.5px solid #000;margin:7px 0 8px}
+  .agenda-doc h2{font-size:12pt!important;line-height:1.35!important;text-align:center!important;text-transform:uppercase!important;text-decoration:underline!important;margin:10px 0 12px!important;color:#000!important}
+  .agenda-doc table.agenda-table{width:100%!important;min-width:0!important;table-layout:fixed!important;border-collapse:separate!important;border-spacing:0!important;border:0!important;border-top:1px solid #000!important;border-left:1px solid #000!important;border-radius:0!important;margin:0!important}
+  .agenda-doc .agenda-table th,.agenda-doc .agenda-table td{border:0!important;border-right:1px solid #000!important;border-bottom:1px solid #000!important;padding:4px 5px!important;text-align:left!important;vertical-align:top!important;color:#000!important;background:#fff!important;font-size:9pt!important;line-height:1.3!important;text-transform:none!important;letter-spacing:0!important;white-space:normal!important;overflow-wrap:break-word!important}
+  .agenda-doc .agenda-table th{font-weight:bold!important;text-align:center!important;vertical-align:middle!important}
+  .agenda-doc .agenda-table .center{text-align:center!important}
 `;
 
 function agendaDocumentHTML(jenis, rows, title) {
@@ -1677,7 +1684,7 @@ function printAgenda() {
   const win = window.open('', '_blank');
   if (!win) return showToast('Izinkan pop-up di browser untuk mencetak.', 'warning');
   win.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>${safe(title)}</title>
-    <style>@page{size:A4 landscape;margin:12mm}body{margin:0}${AGENDA_DOC_CSS}</style></head>
+    <style>@page{size:A4 portrait;margin:14mm 20mm 10mm}body{margin:0}${AGENDA_DOC_CSS}</style></head>
     <body class="agenda-doc">${agendaDocumentHTML(jenis, rows, title)}</body></html>`);
   win.document.close();
   win.focus();
@@ -1688,17 +1695,17 @@ function printAgenda() {
   else logo.onload = logo.onerror = print;
 }
 
-// Membagi tabel menjadi halaman A4 landscape. Kop di halaman pertama, judul kolom di tiap halaman.
+// Membagi tabel menjadi halaman A4 portrait. Kop di halaman pertama, judul kolom di tiap halaman.
 function buildAgendaPdfPages(holder, jenis, rows, title) {
   const style = document.createElement('style');
   style.textContent = `${AGENDA_DOC_CSS}
-    .agenda-doc.agenda-page{width:297mm;min-height:210mm;padding:12mm}`;
+    .agenda-doc.agenda-page{width:210mm;min-height:297mm;padding:14mm 20mm 10mm;box-sizing:border-box}`;
   holder.appendChild(style);
 
   const source = document.createElement('div');
   source.innerHTML = agendaDocumentHTML(jenis, rows, title);
   const allRows = Array.from(source.querySelectorAll('tbody tr'));
-  const tableHead = source.querySelector('thead').outerHTML;
+  const tableHead = source.querySelector('colgroup').outerHTML + source.querySelector('thead').outerHTML;
 
   const pages = [];
   const addPage = (headerHTML) => {
@@ -1712,7 +1719,7 @@ function buildAgendaPdfPages(holder, jenis, rows, title) {
 
   const firstHeader = Array.from(source.children).filter((node) => node.tagName !== 'TABLE').map((node) => node.outerHTML).join('');
   let page = addPage(firstHeader);
-  const maxHeight = (210 - 24) * 96 / 25.4; // tinggi isi halaman dalam px
+  const maxHeight = (297 - 14 - 12) * 96 / 25.4; // tinggi isi halaman dalam px
   allRows.forEach((row) => {
     let body = page.querySelector('tbody');
     body.appendChild(row);
@@ -1743,12 +1750,12 @@ async function downloadAgendaPdf(event) {
     )));
 
     const { jsPDF } = window.jspdf;
-    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     for (let index = 0; index < pages.length; index += 1) {
       const canvas = await html2canvas(pages[index], { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
       // Jaga rasio asli agar halaman tidak gepeng.
-      const ratio = Math.min(297 / canvas.width, 210 / canvas.height);
-      if (index > 0) pdf.addPage('a4', 'landscape');
+      const ratio = Math.min(210 / canvas.width, 297 / canvas.height);
+      if (index > 0) pdf.addPage('a4', 'portrait');
       pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, canvas.width * ratio, canvas.height * ratio);
     }
     pdf.save(`agenda-${jenis === 'all' ? 'semua' : jenis}-${year}.pdf`);
