@@ -3499,7 +3499,7 @@ function buildInvitationTemplate(row, profile, type, signatureOptions = DEFAULT_
       <div class="doc-one-enter-gap"></div>
       <div class="body-text">
         <p class="salutation">Dengan hormat,</p>
-        <p class="opening-paragraph">Bersama ini kami mengundang Bapak/Ibu untuk hadir pada kegiatan yang akan diselenggarakan pada:</p>
+        <p class="opening-paragraph">Bersama ini kami mengundang Bapak/Ibu Guru PJOK SD Se-Kec.Tanjung untuk hadir pada kegiatan yang akan diselenggarakan pada:</p>
         <div class="doc-one-enter-gap gap-before-activity"></div>
         ${metaTable([
           ['Hari/Tanggal', hariTanggal],
