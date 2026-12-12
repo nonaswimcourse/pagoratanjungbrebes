@@ -669,6 +669,9 @@ const documentTypes = {
     secondaryLabel: 'Instansi Tujuan',
     requiresAddress: true,
     templateTitle: 'SURAT KELUAR',
+    defaults: {
+      isi_surat: 'Sehubungan dengan akan dilaksanakannya kegiatan, bersama ini kami mengajukan permohonan kepada Bapak/Ibu sebagai berikut.\n\nDemikian surat ini kami sampaikan. Atas perhatian dan kerja sama Bapak/Ibu, kami ucapkan terima kasih.'
+    },
     help: 'Gunakan menu ini untuk membuat naskah surat keluar resmi.'
   },
   tugas: {
@@ -694,7 +697,7 @@ const documentTypes = {
     badge: 'Undangan',
     defaultStatus: 'draft',
     primaryLabel: 'Penerima Undangan',
-    secondaryLabel: 'Nama Kegiatan',
+    secondaryLabel: '',
     requiresAddress: true,
     templateTitle: 'SURAT UNDANGAN',
     defaults: {
@@ -713,7 +716,7 @@ const documentTypes = {
     badge: 'Dispensasi',
     defaultStatus: 'draft',
     primaryLabel: 'Yth. (Ditujukan Kepada)',
-    secondaryLabel: 'Nama Kegiatan',
+    secondaryLabel: '',
     requiresAddress: true,
     templateTitle: 'SURAT PERMOHONAN DISPENSASI',
     help: 'Gunakan menu ini untuk memohon izin dispensasi kepada Kepala Sekolah bagi guru yang mengikuti kegiatan. Daftar guru dapat dilampirkan lewat Lampiran Daftar Nama.',
@@ -1487,7 +1490,7 @@ async function fetchDocuments(filter = {}, forceRefresh = false) {
   if (filter.status) rows = rows.filter((row) => row.status === filter.status);
   if (filter.keyword) {
     const keyword = filter.keyword.toLowerCase();
-    rows = rows.filter((row) => [row.nomor_surat, row.nomor_agenda, row.perihal, row.pengirim, row.penerima, row.status, row.acara, row.tempat]
+    rows = rows.filter((row) => [row.nomor_surat, row.perihal, row.pengirim, row.penerima, row.status, row.acara, row.tempat]
       .join(' ')
       .toLowerCase()
       .includes(keyword));
@@ -1643,7 +1646,6 @@ function getFormData(form, typeKey, existing = {}) {
     id: existing.id || newId(),
     jenis: typeKey in documentTypes ? typeKey : 'keluar',
     nomor_surat: data.get('nomor_surat')?.trim(),
-    nomor_agenda: data.get('nomor_agenda')?.trim(),
     tanggal_surat: data.get('tanggal_surat') || todayInput(),
     // Kunci snapshot Tembusan pada saat surat pertama kali disimpan.
     // Jika surat ini sudah punya snapshot sendiri (bukan null), pertahankan apa adanya
@@ -1652,7 +1654,7 @@ function getFormData(form, typeKey, existing = {}) {
       ? ((cachedProfile || getLocalProfile() || {}).tembusan || '')
       : existing.tembusan,
     pengirim: data.get('pengirim')?.trim(),
-    penerima: data.get('penerima')?.trim(),
+    penerima: (typeKey === 'undangan' || typeKey === 'dispensasi') ? data.get('acara')?.trim() : data.get('penerima')?.trim(),
     alamat_tujuan: data.get('alamat_tujuan')?.trim(),
     perihal: data.get('perihal')?.trim(),
     sifat_surat: data.get('sifat_surat') || 'Biasa',
@@ -1676,7 +1678,8 @@ function getFormData(form, typeKey, existing = {}) {
         tugas_nip: data.get('tugas_nip')?.trim() || '',
         tugas_jabatan: data.get('tugas_jabatan')?.trim() || '',
         tugas_instansi: data.get('tugas_instansi')?.trim() || '',
-        undangan_pembuka: data.get('undangan_pembuka')?.trim() || ''
+        // Kalimat template yang diubah lewat form.
+        ...Object.fromEntries(Object.keys(TEKS_SURAT).map((key) => [key, data.get(`teks_${key}`)?.trim() || '']))
       };
     })()),
     // Surat Keluar memakai 2 kolom form (Paragraf Pembuka/Penutup) yang digabung di sini;
@@ -2102,6 +2105,8 @@ function documentFormHTML(typeKey, row = {}, mode = 'create') {
     : `saveDocument(event, '${jsAttr(resolvedTypeKey)}')`;
   const disabled = !getPerm(mode === 'edit' ? 'edit' : 'create') ? 'disabled' : '';
   const lampiranData = parseLampiranData(data);
+  // Surat lama: nama kegiatan dipindahkan ke kolom Acara.
+  if (!type.secondaryLabel && !data.acara) data.acara = data.penerima;
 
   return `
     <form id="${formId}" onsubmit="${submitHandler}" enctype="multipart/form-data">
@@ -2109,10 +2114,6 @@ function documentFormHTML(typeKey, row = {}, mode = 'create') {
         <div class="field">
           <label>Nomor Surat</label>
           <input name="nomor_surat" required value="${safe(data.nomor_surat)}" placeholder="Contoh: 001/KKG-PJOK/VI/2026" ${disabled}>
-        </div>
-        <div class="field">
-          <label>Nomor Agenda</label>
-          <input name="nomor_agenda" value="${safe(data.nomor_agenda)}" placeholder="Opsional" ${disabled}>
         </div>
         <div class="field">
           <label>Tanggal Surat</label>
@@ -2128,10 +2129,11 @@ function documentFormHTML(typeKey, row = {}, mode = 'create') {
           <label>${safe(type.primaryLabel)}</label>
           <textarea name="pengirim" required rows="3" placeholder="Isi nama pihak terkait. Bisa lebih dari satu, tekan Enter untuk baris baru" ${disabled}>${safe(data.pengirim)}</textarea>
         </div>
+        ${type.secondaryLabel ? `
         <div class="field">
           <label>${safe(type.secondaryLabel)}</label>
           <input name="penerima" required value="${safe(data.penerima)}" placeholder="${resolvedTypeKey === 'tugas' ? 'Contoh: mengikuti Technical Meeting (TM) Pekan Olahraga Pelajar daerah POPDA Tahun 2027 Tingkat Kabupaten Brebes.' : 'Isi tujuan atau keterangan utama'}" ${disabled}>
-        </div>
+        </div>` : ''}
         ${resolvedTypeKey === 'tugas' ? `
         <div class="field">
           <label>NIP Petugas</label>
@@ -2179,16 +2181,17 @@ function documentFormHTML(typeKey, row = {}, mode = 'create') {
           <label>Tempat</label>
           <input name="tempat" value="${safe(data.tempat)}" placeholder="Contoh: SD Negeri Lemahabang 01" ${disabled}>
         </div>
+        ${resolvedTypeKey !== 'tugas' ? `
         <div class="field full">
           <label>Acara</label>
-          <input name="acara" value="${safe(data.acara)}" placeholder="Contoh: Sosialisasi Hasil Coaching Clinic" ${disabled}>
-        </div>
-        ${resolvedTypeKey === 'undangan' ? `
-        <div class="field full">
-          <label>Kalimat Pembuka</label>
-          <textarea name="undangan_pembuka" rows="3" ${disabled}>${safe(lampiranData.undangan_pembuka || DEFAULT_UNDANGAN_PEMBUKA)}</textarea>
-          <small class="field-hint">Tampil setelah "Dengan hormat,". Jika dikosongkan, kalimat bawaan yang dipakai.</small>
+          <input name="acara" ${type.secondaryLabel ? '' : 'required'} value="${safe(data.acara)}" placeholder="Contoh: Sosialisasi Hasil Coaching Clinic" ${disabled}>
         </div>` : ''}
+        ${teksSuratKeys(resolvedTypeKey).map((key) => `
+        <div class="field full">
+          <label>${safe(TEKS_SURAT[key][0])}</label>
+          <textarea name="teks_${key}" rows="${key === 'salam' ? 1 : (/_(pembuka|penutup|pengantar)$/.test(key) ? 4 : 2)}" ${disabled}>${safe(lampiranData[key] || TEKS_SURAT[key][1])}</textarea>
+          <small class="field-hint">Jika dikosongkan, kalimat bawaan yang dipakai.</small>
+        </div>`).join('')}
         ${(resolvedTypeKey === 'keluar' || resolvedTypeKey === 'dispensasi') ? (() => {
           const { pembuka, penutup } = splitIsiSuratForForm(data.isi_surat);
           return `
@@ -2204,7 +2207,7 @@ function documentFormHTML(typeKey, row = {}, mode = 'create') {
         </div>`;
         })() : `
         <div class="field full">
-          <label>${resolvedTypeKey === 'undangan' ? 'Keterangan Tambahan (opsional)' : (resolvedTypeKey === 'tugas' ? 'Kalimat Penutup' : 'Isi Surat / Ringkasan')}</label>
+          <label>${resolvedTypeKey === 'undangan' ? 'Keterangan Tambahan (opsional)' : (resolvedTypeKey === 'tugas' ? 'Paragraf Penutup' : (resolvedTypeKey === 'sk' ? 'Isi Keputusan' : 'Isi Surat / Ringkasan'))}</label>
           <textarea name="isi_surat" rows="8" ${(resolvedTypeKey === 'undangan' || resolvedTypeKey === 'tugas') ? '' : 'required'} placeholder="${resolvedTypeKey === 'undangan' ? 'Opsional. Tampil setelah data kegiatan, sebelum kalimat penutup.' : 'Tulis isi surat. Data kegiatan di atas akan tampil rapi dengan titik dua sejajar.'}" ${disabled}>${safe(data.isi_surat)}</textarea>
         </div>`}
         <div class="field full">
@@ -2666,10 +2669,10 @@ function renderTable(rows, options = {}) {
             <tr>
               <td>${index + 1}</td>
               ${options.showType ? `<td><span class="badge">${safe(documentTypes[row.jenis]?.badge || row.jenis)}</span></td>` : ''}
-              <td><strong>${safe(row.nomor_surat)}</strong>${row.nomor_agenda ? `<br><small>Agenda: ${safe(row.nomor_agenda)}</small>` : ''}</td>
+              <td><strong>${safe(row.nomor_surat)}</strong></td>
               <td>${formatDateShort(row.tanggal_surat)}</td>
               <td>${safe(row.perihal)}</td>
-              <td>${safeMultiline(row.pengirim || row.penerima)}${row.penerima ? `<br><small>${safe(row.penerima)}</small>` : ''}</td>
+              <td>${safeMultiline(row.pengirim || row.penerima)}${row.penerima && row.pengirim ? `<br><small>${safe(row.penerima)}</small>` : ''}</td>
               <td><span class="status ${safe(row.status)}">${safe(titleCase(row.status))}</span>${row.local_only ? '<br><small>Lokal</small>' : ''}</td>
               <td class="actions">${actionButtons(row)}</td>
             </tr>`).join('')}
@@ -3250,8 +3253,32 @@ function combineIsiSuratFromForm(pembuka, penutup) {
 
 // === Lampiran daftar nama (tersedia untuk semua jenis surat) ===
 // Disimpan sebagai JSON string di kolom lampiran_data agar tidak perlu banyak kolom baru di Supabase.
-// Kalimat pembuka bawaan surat undangan (bisa diubah per surat lewat form).
-const DEFAULT_UNDANGAN_PEMBUKA = 'Bersama ini kami mengundang Bapak/Ibu Guru PJOK SD Se-Kec.Tanjung untuk hadir pada kegiatan yang akan diselenggarakan pada:';
+// Kalimat tetap pada template surat yang bisa diubah per surat lewat form.
+// Disimpan di lampiran_data; jika kosong, kalimat bawaan di bawah ini yang dipakai.
+const TEKS_SURAT = {
+  salam: ['Salam Pembuka', 'Dengan hormat,'],
+  undangan_pembuka: ['Paragraf Pembuka', 'Bersama ini kami mengundang Bapak/Ibu Guru PJOK SD Se-Kec.Tanjung untuk hadir pada kegiatan yang akan diselenggarakan pada:'],
+  undangan_penutup: ['Paragraf Penutup', 'Demikian undangan ini kami sampaikan. Atas perhatian dan kesediaan Bapak/Ibu untuk hadir, kami ucapkan terima kasih.'],
+  tugas_pengantar: ['Paragraf Pembuka', 'Yang bertanda tangan dibawah ini:'],
+  tugas_pemberian: ['Kalimat Pemberian Tugas', 'Dengan ini memberikan tugas kepada:'],
+  tugas_pelaksanaan: ['Awal Kalimat Pelaksanaan Tugas', 'Untuk melaksanakan tugas'],
+  sk_pembuka: ['Paragraf Pembuka', 'Dengan hormat, berdasarkan pertimbangan dan ketentuan yang berlaku, perlu ditetapkan keputusan sebagai berikut.'],
+  sk_penutup: ['Paragraf Penutup', 'Demikian surat keputusan ini ditetapkan untuk dilaksanakan dengan penuh tanggung jawab.'],
+  masuk_pembuka: ['Paragraf Pembuka (opsional)', ''],
+  masuk_penutup: ['Paragraf Penutup (opsional)', '']
+};
+
+function teksSuratKeys(typeKey) {
+  if (typeKey === 'undangan') return ['salam', 'undangan_pembuka', 'undangan_penutup'];
+  if (typeKey === 'tugas') return ['tugas_pengantar', 'tugas_pemberian', 'tugas_pelaksanaan'];
+  if (typeKey === 'masuk') return ['masuk_pembuka', 'masuk_penutup'];
+  if (typeKey === 'sk') return ['sk_pembuka', 'sk_penutup'];
+  return ['salam'];
+}
+
+function teksSurat(row, key) {
+  return safeMultiline(parseLampiranData(row)[key] || TEKS_SURAT[key][1]);
+}
 
 function parseLampiranData(row) {
   const fallback = {
@@ -3260,7 +3287,8 @@ function parseLampiranData(row) {
     // supaya tetap tampil di PDF/Word walau Supabase Storage belum aktif.
     foto_aktif: false, foto_judul: 'Lampiran Foto', foto_data_url: '', foto_name: '',
     tugas_nip: '', tugas_jabatan: '', tugas_instansi: '',
-    undangan_pembuka: ''
+    salam: '', undangan_pembuka: '', undangan_penutup: '', tugas_pengantar: '', tugas_pemberian: '', tugas_pelaksanaan: '',
+    sk_pembuka: '', sk_penutup: '', masuk_pembuka: '', masuk_penutup: ''
   };
   try {
     if (!row?.lampiran_data) return fallback;
@@ -3395,7 +3423,7 @@ function buildOutgoingTemplate(row, profile, type, signatureOptions = DEFAULT_SI
         <p>${safe(row.alamat_tujuan || '')}</p>
       </div>
       <div class="body-text">
-        <p class="salutation">Dengan hormat,</p>
+        <p class="salutation">${teksSurat(row, 'salam')}</p>
         ${firstParagraph ? paragraphText(firstParagraph) : ''}
         ${hasActivity ? `<div class="doc-one-enter-gap"></div>${buildActivityMeta(row)}<div class="doc-one-enter-gap"></div>` : ''}
         ${restParagraphs.map((block) => paragraphText(block)).join('')}
@@ -3412,7 +3440,6 @@ function buildIncomingTemplate(row, profile, type, signatureOptions = DEFAULT_SI
       ${letterhead(profile)}
       <h2 class="template-title">${safe(type.templateTitle)}</h2>
       ${metaTable([
-        ['Nomor Agenda', row.nomor_agenda],
         ['Nomor Surat', row.nomor_surat],
         ['Tanggal Surat', formatDateLong(row.tanggal_surat)],
         ['Pengirim', row.pengirim],
@@ -3423,7 +3450,9 @@ function buildIncomingTemplate(row, profile, type, signatureOptions = DEFAULT_SI
         ['Status', titleCase(row.status)]
       ])}
       ${buildActivityMeta(row)}
+      ${teksSurat(row, 'masuk_pembuka') ? `<div class="body-text"><p>${teksSurat(row, 'masuk_pembuka')}</p></div>` : ''}
       <div class="body-box"><h3>Ringkasan Isi Surat</h3>${paragraphText(row.isi_surat)}</div>
+      ${teksSurat(row, 'masuk_penutup') ? `<div class="body-text"><p>${teksSurat(row, 'masuk_penutup')}</p></div>` : ''}
       <div class="disposition-box"><h3>Catatan Tindak Lanjut</h3>${paragraphText(row.catatan || '........................................................................................................')}</div>
       ${signature(profile, row, signatureOptions)}
     </article>
@@ -3451,14 +3480,14 @@ function buildAssignmentTemplate(row, profile, type, signatureOptions = DEFAULT_
       <p class="center-text">Nomor : ${safe(row.nomor_surat)}</p>
       <div class="doc-one-enter-gap"></div>
       <div class="body-text">
-        <p>Yang bertanda tangan dibawah ini:</p>
+        <p>${teksSurat(row, 'tugas_pengantar')}</p>
         <div class="doc-one-enter-gap"></div>
         ${metaTable([
           ['Nama', profile.kepala_nama],
           ['Jabatan', profile.jabatan]
         ])}
         <div class="doc-one-enter-gap"></div>
-        <p>Dengan ini memberikan tugas kepada:</p>
+        <p>${teksSurat(row, 'tugas_pemberian')}</p>
         <div class="doc-one-enter-gap"></div>
         ${metaTable([
           ['Nama', row.pengirim],
@@ -3467,7 +3496,7 @@ function buildAssignmentTemplate(row, profile, type, signatureOptions = DEFAULT_
           ['Asal Instansi', lampiran.tugas_instansi]
         ])}
         <div class="doc-one-enter-gap"></div>
-        <p>Untuk melaksanakan tugas ${safe(kegiatan)}${kegiatan ? '.' : ''}</p>
+        <p>${teksSurat(row, 'tugas_pelaksanaan')} ${safe(kegiatan)}${kegiatan ? '.' : ''}</p>
         <div class="doc-one-enter-gap"></div>
         ${metaTable([
           ['Hari/Tanggal', hariTanggal],
@@ -3509,8 +3538,8 @@ function buildInvitationTemplate(row, profile, type, signatureOptions = DEFAULT_
       </div>
       <div class="doc-one-enter-gap"></div>
       <div class="body-text">
-        <p class="salutation">Dengan hormat,</p>
-        <p class="opening-paragraph">${safeMultiline(parseLampiranData(row).undangan_pembuka || DEFAULT_UNDANGAN_PEMBUKA)}</p>
+        <p class="salutation">${teksSurat(row, 'salam')}</p>
+        <p class="opening-paragraph">${teksSurat(row, 'undangan_pembuka')}</p>
         <div class="doc-one-enter-gap gap-before-activity"></div>
         ${metaTable([
           ['Hari/Tanggal', hariTanggal],
@@ -3520,7 +3549,7 @@ function buildInvitationTemplate(row, profile, type, signatureOptions = DEFAULT_
         ])}
         <div class="doc-one-enter-gap gap-after-activity"></div>
         ${extra ? `${paragraphText(extra)}<div class="doc-one-enter-gap"></div>` : ''}
-        <p>Demikian undangan ini kami sampaikan. Atas perhatian dan kesediaan Bapak/Ibu untuk hadir, kami ucapkan terima kasih.</p>
+        <p>${teksSurat(row, 'undangan_penutup')}</p>
       </div>
       ${signature(profile, row, signatureOptions)}
     </article>
@@ -3561,7 +3590,7 @@ function buildDispensationTemplate(row, profile, type, signatureOptions = DEFAUL
       </div>
       <div class="doc-one-enter-gap"></div>
       <div class="body-text">
-        <p class="salutation">Dengan hormat,</p>
+        <p class="salutation">${teksSurat(row, 'salam')}</p>
         ${firstParagraph ? paragraphText(firstParagraph) : ''}
         ${hasActivity ? `<div class="doc-one-enter-gap"></div>${metaTable(activityRows)}<div class="doc-one-enter-gap"></div>` : ''}
         ${restParagraphs.map((block) => paragraphText(block)).join('')}
@@ -3581,6 +3610,7 @@ function buildDecisionTemplate(row, profile, type, signatureOptions = DEFAULT_SI
       <h3 class="center-text small-title">TENTANG</h3>
       <h3 class="center-text small-title">${safeMultiline(row.pengirim)}</h3>
       <div class="body-text">
+        <p>${teksSurat(row, 'sk_pembuka')}</p>
         ${metaTable([
           ['Tanggal', formatDateLong(row.tanggal_surat)],
           ['Dasar Keputusan', row.penerima],
@@ -3589,6 +3619,7 @@ function buildDecisionTemplate(row, profile, type, signatureOptions = DEFAULT_SI
         ${buildActivityMeta(row)}
         <p><strong>MEMUTUSKAN:</strong></p>
         ${paragraphText(row.isi_surat)}
+        <p>${teksSurat(row, 'sk_penutup')}</p>
       </div>
       ${signature(profile, row, signatureOptions)}
     </article>
@@ -5105,7 +5136,7 @@ async function uploadPdf(documentRow, pdfBlob, fileName) {
 async function exportCsv(scope = '') {
   if (!getPerm('export')) return showToast('Role ini tidak dapat export data.', 'error');
   const rows = await fetchDocuments(scope === 'arsip' ? { status: 'diarsipkan' } : {});
-  const headers = ['jenis','nomor_surat','nomor_agenda','tanggal_surat','perihal','pengirim','penerima','hari','tanggal_kegiatan','waktu','tempat','acara','status','surat_asli_url','ttd_url','dibuat_oleh','disetujui_oleh'];
+  const headers = ['jenis','nomor_surat','tanggal_surat','perihal','pengirim','penerima','hari','tanggal_kegiatan','waktu','tempat','acara','status','surat_asli_url','ttd_url','dibuat_oleh','disetujui_oleh'];
   const csv = [headers.join(',')].concat(rows.map((row) => headers.map((key) => `"${String(row[key] ?? '').replace(/"/g, '""')}"`).join(','))).join('\n');
   downloadText(csv, `sipas-${scope || 'data'}-${todayInput()}.csv`, 'text/csv;charset=utf-8;');
 }
