@@ -1567,7 +1567,7 @@ async function ensureAgendaNumber(row) {
 }
 
 async function renderAgendaPage() {
-  setPageHeader('Buku Nomor Agenda', 'Terisi otomatis dari surat yang dibuat, dikelompokkan menurut jenis surat.');
+  setPageHeader('Buku Nomor Agenda', 'Terisi otomatis dari surat yang dibuat. Lihat semua atau per jenis surat.');
   agendaRows = await fetchDocuments();
   await persistAgendaNumbers(assignAgendaNumbers(agendaRows));
   const pageContent = el('pageContent');
@@ -1583,10 +1583,12 @@ async function renderAgendaPage() {
         <div class="topbar-actions">
           <button class="btn secondary" onclick="printAgenda()">Cetak</button>
           <button class="btn secondary" onclick="exportAgendaCsv()">Export CSV</button>
+          <button class="btn" onclick="downloadAgendaPdf(event)">PDF</button>
         </div>
       </div>
       <div class="toolbar">
         <div><label>Jenis Surat</label><select id="agendaType" onchange="refreshAgendaTable()">
+          <option value="all">Semua (All)</option>
           ${Object.entries(documentTypes).map(([key, type]) => `<option value="${safe(key)}">${safe(type.title)}</option>`).join('')}
         </select></div>
         <div><label>Tahun</label><select id="agendaYearSelect" onchange="refreshAgendaTable()">
@@ -1599,27 +1601,42 @@ async function renderAgendaPage() {
 }
 
 function getAgendaSelection() {
-  const jenis = el('agendaType')?.value || 'masuk';
+  const jenis = el('agendaType')?.value || 'all';
   const year = el('agendaYearSelect')?.value || todayInput().slice(0, 4);
+  const isAll = jenis === 'all';
   const rows = agendaRows
-    .filter((row) => row.jenis === jenis && agendaYear(row) === year)
-    .sort((a, b) => agendaNumber(a) - agendaNumber(b));
-  return { jenis, year, rows, title: `Buku Nomor Agenda ${documentTypes[jenis].title} Tahun ${year}` };
+    .filter((row) => (isAll || row.jenis === jenis) && agendaYear(row) === year)
+    // Semua: urut tanggal surat. Per jenis: urut nomor agenda.
+    .sort((a, b) => (isAll
+      ? String(a.tanggal_surat).localeCompare(String(b.tanggal_surat))
+        || String(a.created_at).localeCompare(String(b.created_at))
+      : agendaNumber(a) - agendaNumber(b)));
+  const label = isAll ? 'Semua Surat' : documentTypes[jenis].title;
+  return { jenis, year, rows, title: `Buku Nomor Agenda ${label} Tahun ${year}` };
 }
 
-function agendaTableHTML(jenis, rows) {
-  const partyLabel = jenis === 'masuk' ? 'Pengirim' : 'Pihak Terkait';
+function agendaColumns(jenis) {
+  const columns = [
+    ['No. Agenda', (row) => `<strong>${safe(row.nomor_agenda)}</strong>`, (row) => row.nomor_agenda],
+    ['Tanggal', (row) => safe(formatDateShort(row.tanggal_surat)), (row) => formatDateShort(row.tanggal_surat)],
+    ['Nomor Surat', (row) => safe(row.nomor_surat), (row) => row.nomor_surat],
+    ['Perihal', (row) => safe(row.perihal), (row) => row.perihal],
+    [jenis === 'masuk' ? 'Pengirim' : 'Pihak Terkait', (row) => safeMultiline(row.pengirim || row.penerima), (row) => row.pengirim || row.penerima]
+  ];
+  if (jenis !== 'all') return columns;
+  const jenisTitle = (row) => documentTypes[row.jenis]?.title || row.jenis;
+  columns.splice(1, 0, ['Jenis Surat', (row) => safe(jenisTitle(row)), jenisTitle]);
+  columns.unshift(['No.', (row, index) => String(index + 1), (row, index) => index + 1]);
+  return columns;
+}
+
+function agendaTableHTML(jenis, rows, className = 'data-table') {
+  const columns = agendaColumns(jenis);
   return `
-    <table class="data-table">
-      <thead><tr><th>No. Agenda</th><th>Tanggal</th><th>Nomor Surat</th><th>Perihal</th><th>${partyLabel}</th></tr></thead>
-      <tbody>${rows.map((row) => `
-        <tr>
-          <td><strong>${safe(row.nomor_agenda)}</strong></td>
-          <td>${formatDateShort(row.tanggal_surat)}</td>
-          <td>${safe(row.nomor_surat)}</td>
-          <td>${safe(row.perihal)}</td>
-          <td>${safeMultiline(row.pengirim || row.penerima)}</td>
-        </tr>`).join('')}
+    <table class="${className}">
+      <thead><tr>${columns.map(([label]) => `<th>${label}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map((row, index) => `
+        <tr>${columns.map(([, html]) => `<td>${html(row, index)}</td>`).join('')}</tr>`).join('')}
       </tbody>
     </table>`;
 }
@@ -1633,18 +1650,115 @@ function refreshAgendaTable() {
     : '<div class="empty-state small"><h3>Belum ada data</h3><p>Surat yang dibuat akan otomatis tercatat di sini.</p></div>';
 }
 
+// Gaya kop surat dan tabel untuk Cetak dan PDF agenda (tidak memengaruhi surat lain).
+const AGENDA_DOC_CSS = `
+  .agenda-doc{background:#fff;color:#000;font-family:'Times New Roman',serif;font-size:10.5pt;box-sizing:border-box}
+  .agenda-doc .letterhead{position:relative;display:block;min-height:2.3cm;margin:0;padding:0}
+  .agenda-doc .letterhead img{position:absolute!important;left:0;top:0;width:1.95cm!important;height:2.24cm!important;min-width:0!important;min-height:0!important;max-width:1.95cm!important;max-height:2.24cm!important;object-fit:contain}
+  .agenda-doc .letterhead>div{width:100%;text-align:center;padding:0 2.3cm;box-sizing:border-box}
+  .agenda-doc .letterhead h1{font-size:13pt!important;line-height:1.35;margin:0 auto 5px!important;max-width:none;text-align:center;text-transform:uppercase;color:#000}
+  .agenda-doc .letterhead p{font-size:9pt!important;font-style:italic;margin:1px 0;text-align:center;color:#000;white-space:normal}
+  .agenda-doc .letter-line{border-bottom:3.5px solid #000;margin:8px 0 10px}
+  .agenda-doc h2{font-size:12.5pt;text-align:center;text-transform:uppercase;margin:0 0 10px;color:#000}
+  .agenda-doc table.agenda-table{width:100%;min-width:0;border-collapse:collapse}
+  .agenda-doc .agenda-table th,.agenda-doc .agenda-table td{border:1px solid #000;padding:5px 7px;text-align:left;vertical-align:top;color:#000;background:#fff;font-size:10pt;text-transform:none;letter-spacing:0;white-space:normal;overflow-wrap:anywhere}
+  .agenda-doc .agenda-table th{font-weight:bold;text-align:center}
+`;
+
+function agendaDocumentHTML(jenis, rows, title) {
+  const profile = cachedProfile || defaultProfile;
+  const logoUrl = new URL(profile.logo_url || 'logo.png', window.location.href).href;
+  return `${letterhead({ ...profile, logo_url: logoUrl })}<h2>${safe(title)}</h2>${agendaTableHTML(jenis, rows, 'agenda-table')}`;
+}
+
 function printAgenda() {
   const { jenis, rows, title } = getAgendaSelection();
   if (!rows.length) return showToast('Belum ada data untuk dicetak.', 'warning');
   const win = window.open('', '_blank');
   if (!win) return showToast('Izinkan pop-up di browser untuk mencetak.', 'warning');
   win.document.write(`<!DOCTYPE html><html lang="id"><head><meta charset="UTF-8"><title>${safe(title)}</title>
-    <style>@page{size:A4 landscape;margin:12mm}body{font-family:Arial,sans-serif;font-size:11pt}h2,h3{text-align:center;margin:4px 0}
-    table{width:100%;border-collapse:collapse;margin-top:14px}th,td{border:1px solid #000;padding:6px 8px;text-align:left;vertical-align:top}</style></head>
-    <body><h2>${safe(title)}</h2><h3>${safe((cachedProfile || defaultProfile).nama_instansi)}</h3>${agendaTableHTML(jenis, rows)}</body></html>`);
+    <style>@page{size:A4 landscape;margin:12mm}body{margin:0}${AGENDA_DOC_CSS}</style></head>
+    <body class="agenda-doc">${agendaDocumentHTML(jenis, rows, title)}</body></html>`);
   win.document.close();
   win.focus();
-  setTimeout(() => win.print(), 300);
+  // Tunggu logo selesai dimuat sebelum dialog cetak dibuka.
+  const logo = win.document.querySelector('img');
+  const print = () => setTimeout(() => win.print(), 200);
+  if (!logo || logo.complete) print();
+  else logo.onload = logo.onerror = print;
+}
+
+// Membagi tabel menjadi halaman A4 landscape. Kop di halaman pertama, judul kolom di tiap halaman.
+function buildAgendaPdfPages(holder, jenis, rows, title) {
+  const style = document.createElement('style');
+  style.textContent = `${AGENDA_DOC_CSS}
+    .agenda-doc.agenda-page{width:297mm;min-height:210mm;padding:12mm}`;
+  holder.appendChild(style);
+
+  const source = document.createElement('div');
+  source.innerHTML = agendaDocumentHTML(jenis, rows, title);
+  const allRows = Array.from(source.querySelectorAll('tbody tr'));
+  const tableHead = source.querySelector('thead').outerHTML;
+
+  const pages = [];
+  const addPage = (headerHTML) => {
+    const page = document.createElement('div');
+    page.className = 'agenda-doc agenda-page';
+    page.innerHTML = `<div>${headerHTML}<table class="agenda-table">${tableHead}<tbody></tbody></table></div>`;
+    holder.appendChild(page);
+    pages.push(page);
+    return page;
+  };
+
+  const firstHeader = Array.from(source.children).filter((node) => node.tagName !== 'TABLE').map((node) => node.outerHTML).join('');
+  let page = addPage(firstHeader);
+  const maxHeight = (210 - 24) * 96 / 25.4; // tinggi isi halaman dalam px
+  allRows.forEach((row) => {
+    let body = page.querySelector('tbody');
+    body.appendChild(row);
+    if (page.firstElementChild.offsetHeight > maxHeight && body.children.length > 1) {
+      page = addPage('');
+      page.querySelector('tbody').appendChild(row);
+    }
+  });
+  return pages;
+}
+
+async function downloadAgendaPdf(event) {
+  if (!getPerm('export')) return showToast('Role ini tidak dapat export data.', 'error');
+  if (!hasPdfLibraries()) return showToast('Library PDF belum dimuat. Periksa koneksi internet lalu muat ulang.', 'error');
+  const { jenis, year, rows, title } = getAgendaSelection();
+  if (!rows.length) return showToast('Belum ada data untuk dibuat PDF.', 'warning');
+
+  const button = event?.currentTarget;
+  if (button) { button.disabled = true; button.textContent = 'Membuat PDF...'; }
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:fixed;left:-20000px;top:0;';
+  document.body.appendChild(holder);
+
+  try {
+    const pages = buildAgendaPdfPages(holder, jenis, rows, title);
+    await Promise.all(Array.from(holder.querySelectorAll('img')).map((img) => (
+      img.complete ? null : new Promise((resolve) => { img.onload = img.onerror = resolve; })
+    )));
+
+    const { jsPDF } = window.jspdf;
+    const pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+    for (let index = 0; index < pages.length; index += 1) {
+      const canvas = await html2canvas(pages[index], { scale: 2, useCORS: true, backgroundColor: '#ffffff' });
+      // Jaga rasio asli agar halaman tidak gepeng.
+      const ratio = Math.min(297 / canvas.width, 210 / canvas.height);
+      if (index > 0) pdf.addPage('a4', 'landscape');
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.95), 'JPEG', 0, 0, canvas.width * ratio, canvas.height * ratio);
+    }
+    pdf.save(`agenda-${jenis === 'all' ? 'semua' : jenis}-${year}.pdf`);
+  } catch (error) {
+    console.error('Gagal membuat PDF agenda:', error);
+    showToast('PDF agenda gagal dibuat.', 'error');
+  } finally {
+    holder.remove();
+    if (button) { button.disabled = false; button.textContent = 'PDF'; }
+  }
 }
 
 function exportAgendaCsv() {
@@ -1652,10 +1766,11 @@ function exportAgendaCsv() {
   const { jenis, year, rows } = getAgendaSelection();
   if (!rows.length) return showToast('Belum ada data untuk diexport.', 'warning');
   const cell = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
-  const lines = [['No. Agenda', 'Tanggal', 'Nomor Surat', 'Perihal', 'Pihak Terkait']]
-    .concat(rows.map((row) => [row.nomor_agenda, formatDateShort(row.tanggal_surat), row.nomor_surat, row.perihal, row.pengirim || row.penerima]))
+  const columns = agendaColumns(jenis);
+  const lines = [columns.map(([label]) => label)]
+    .concat(rows.map((row, index) => columns.map(([, , text]) => text(row, index))))
     .map((line) => line.map(cell).join(','));
-  downloadText('\ufeff' + lines.join('\r\n'), `agenda-${jenis}-${year}.csv`, 'text/csv;charset=utf-8;');
+  downloadText('\ufeff' + lines.join('\r\n'), `agenda-${jenis === 'all' ? 'semua' : jenis}-${year}.csv`, 'text/csv;charset=utf-8;');
 }
 
 async function saveDocumentToStorage(row) {
@@ -5668,6 +5783,7 @@ window.exportCsv = exportCsv;
 window.refreshAgendaTable = refreshAgendaTable;
 window.printAgenda = printAgenda;
 window.exportAgendaCsv = exportAgendaCsv;
+window.downloadAgendaPdf = downloadAgendaPdf;
 
 document.addEventListener('DOMContentLoaded', () => {
   installExportLayoutFixCss();
