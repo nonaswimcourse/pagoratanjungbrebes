@@ -1,9 +1,9 @@
-const CACHE_NAME = 'pagora-tanjung-tugas-v6';
+const CACHE_NAME = 'pagora-tanjung-tugas-v7';
 const APP_SHELL = [
   './',
   './index.html',
   './assets/style.css?v=20260718-modern-ui-1',
-  './assets/app.js?v=20261212-undangan',
+  './assets/app.js?v=20261212-pembuka',
   './assets/stempel-kkg-pjok.png',
   './logo.png',
   './assets/logo.png',
