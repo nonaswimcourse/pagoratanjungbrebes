@@ -17,15 +17,6 @@ export const ADMIN_EMAILS = [
   "pagoratanjungbrebes@gmail.com",
 ];
 
-// ============ KODE RAHASIA ADMIN (lapis keamanan tambahan) ============
-// Diminta di halaman login index.html (Admin) SEBELUM sistem mengecek email &
-// password ke server. Kalau kode ini salah, sistem tidak akan mencoba login sama
-// sekali — jadi walau orang lain tahu email & password akun admin, dia tetap tidak
-// bisa masuk tanpa tahu kode ini. TIDAK dipakai/tidak diminta di halaman
-// Absen Mandiri (user.html), jadi peserta tidak perlu tahu kode ini.
-// Ganti dengan kode buatan Anda sendiri (bebas, semakin unik semakin baik).
-export const ADMIN_SECRET_CODE = "Akupadamu007@";
-
 // ============ GOOGLE DRIVE (tombol "Kirim ke Google Drive" di Rekap Kehadiran) ============
 // GOOGLE_CLIENT_ID: OAuth 2.0 Client ID (tipe "Web application") dari Google Cloud Console.
 // Wajib diisi supaya tombol kirim ke Drive berfungsi. Lihat PANDUAN_GOOGLE_DRIVE.md

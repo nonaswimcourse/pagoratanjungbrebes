@@ -44,14 +44,12 @@ let configError = "";
 let GOOGLE_CLIENT_ID = "";
 let GOOGLE_DRIVE_FOLDER_ID = "";
 let ADMIN_EMAILS = [];
-let ADMIN_SECRET_CODE = "";
 try {
   const cfg = await import("./config.js");
   const { SUPABASE_URL, SUPABASE_ANON_KEY } = cfg;
   GOOGLE_CLIENT_ID = cfg.GOOGLE_CLIENT_ID || "";
   GOOGLE_DRIVE_FOLDER_ID = cfg.GOOGLE_DRIVE_FOLDER_ID || "";
   ADMIN_EMAILS = (cfg.ADMIN_EMAILS || []).map(e => String(e).trim().toLowerCase()).filter(Boolean);
-  ADMIN_SECRET_CODE = cfg.ADMIN_SECRET_CODE || "";
   if (!SUPABASE_URL || SUPABASE_URL.includes("PROJECT-ID") ||
       !SUPABASE_ANON_KEY || SUPABASE_ANON_KEY.includes("ISI_ANON")) {
     configError = "config.js belum diisi dengan URL & anon key Supabase yang asli.";
@@ -79,7 +77,6 @@ const authMsg = $("authMsg");
 const loginBtn = $("loginBtn");
 const authEmailInput = $("authEmail");
 const authPasswordInput = $("authPassword");
-const authAdminCodeInput = $("authAdminCode");
 const authUserEmail = $("profileUserEmail");
 const logoutBtn = $("logoutBtn");
 const profileBtn = $("profileBtn");
@@ -320,26 +317,13 @@ if (configError) {
     e.preventDefault();
     const email = authEmailInput.value.trim();
     const password = authPasswordInput.value;
-    const adminCode = authAdminCodeInput.value;
     authMsg.hidden = true;
-    // Kode rahasia admin dicek DULU, sebelum mencoba email/password ke server sama
-    // sekali — supaya kalau kodenya salah, tidak ada percobaan login yang terkirim.
-    if (!ADMIN_SECRET_CODE || ADMIN_SECRET_CODE.includes("isi-dengan-kode")) {
-      showAuthMsg("ADMIN_SECRET_CODE belum diisi di config.js. Isi dulu sebelum bisa login.", "bad");
-      return;
-    }
-    if (adminCode !== ADMIN_SECRET_CODE) {
-      showAuthMsg("Kode Rahasia Admin salah.", "bad");
-      authAdminCodeInput.value = "";
-      return;
-    }
     loginBtn.disabled = true;
     loginBtn.textContent = "Memproses...";
     try {
       const { error } = await db.auth.signInWithPassword({ email, password });
       if (error) throw error;
       authPasswordInput.value = "";
-      authAdminCodeInput.value = "";
     } catch (err) {
       showAuthMsg("Gagal masuk: " + err.message, "bad");
     } finally {
