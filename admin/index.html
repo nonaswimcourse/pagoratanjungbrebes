@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/css/style.css?v=20260729a">
+<link rel="stylesheet" href="/css/aset.css?v=20261218a">
 </head>
 <body>
 
@@ -150,6 +151,43 @@
         </div>
       </div>
 
+
+      <!-- ===== KELOLA ASET ===== -->
+      <div class="admin-panel" id="asetAdmin">
+        <p class="eyebrow" id="asetFormMode">Tambah Aset</p>
+        <h2 style="font-size:26px;margin-bottom:20px;">Aset Baru</h2>
+        <form id="asetForm">
+          <input type="hidden" id="asetEditingId" value="">
+          <div class="aset-admin-row">
+            <div class="field">
+              <label for="aNama">Nama Aset</label>
+              <input type="text" id="aNama" required placeholder="Contoh: Bola Voli">
+            </div>
+            <div class="field">
+              <label for="aJumlah">Jumlah</label>
+              <input type="number" id="aJumlah" required min="0" step="1" value="1">
+            </div>
+          </div>
+          <div class="field">
+            <label for="aKet">Keterangan</label>
+            <textarea id="aKet" rows="3" placeholder="Contoh: Kondisi baik, disimpan di sekretariat"></textarea>
+          </div>
+          <p id="asetFormError" class="error-text" style="display:none;"></p>
+          <div style="display:flex;gap:12px;">
+            <button type="submit" class="btn btn-solid" id="asetSubmitBtn">Simpan Aset</button>
+            <button type="button" class="btn btn-solid" id="asetCancelBtn" style="display:none;">Batal Edit</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="admin-panel">
+        <p class="eyebrow">Daftar Aset</p>
+        <h2 style="font-size:26px;margin-bottom:20px;">Semua Aset Tampil di Menu Aset</h2>
+        <div id="asetList" class="admin-list">
+          <p class="muted">Memuat data…</p>
+        </div>
+      </div>
+
     </div>
 
   </div>
@@ -165,5 +203,6 @@
 <script src="/js/supabase-config.js"></script>
 <script src="/js/ui-feedback.js"></script>
 <script src="/js/admin.js"></script>
+<script src="/js/admin-aset.js"></script>
 </body>
 </html>
