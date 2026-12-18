@@ -139,7 +139,8 @@ const sectionTitles = {
   profil: 'Profil — PAGORA TANJUNG',
   'ruang-guru': 'Ruang Guru — PAGORA TANJUNG',
   galeri: 'Galeri Kegiatan — PAGORA TANJUNG',
-  kontak: 'Kontak — PAGORA TANJUNG'
+  kontak: 'Kontak — PAGORA TANJUNG',
+  aset: 'Aset — PAGORA TANJUNG'
 };
 
 const spy = new IntersectionObserver((entries) => {
@@ -147,7 +148,10 @@ const spy = new IntersectionObserver((entries) => {
     if (entry.isIntersecting) {
       const id = entry.target.id;
       dots.forEach(d => (d.getAttribute('href') || '').endsWith('#' + id) ? d.classList.add('active') : d.classList.remove('active'));
-      navLinks.forEach(l => (l.getAttribute('href') || '').endsWith('#' + id) ? l.classList.add('active') : l.classList.remove('active'));
+      // Hanya ubah menu aktif kalau ada link anchor (#id) yang cocok; di halaman
+      // tersendiri (mis. /aset/) menu aktif sudah ditandai langsung di HTML.
+      const hasAnchor = Array.from(navLinks).some(l => (l.getAttribute('href') || '').endsWith('#' + id));
+      if (hasAnchor) navLinks.forEach(l => (l.getAttribute('href') || '').endsWith('#' + id) ? l.classList.add('active') : l.classList.remove('active'));
       if (sectionTitles[id]) document.title = sectionTitles[id];
     }
   });
