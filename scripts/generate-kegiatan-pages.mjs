@@ -220,6 +220,7 @@ function renderPage(item, others) {
           <li><a href="/profil/">Profil</a></li>
           <li><a href="/ruang-guru/">Ruang Guru</a></li>
           <li><a href="/galeri/" class="active">Galeri Kegiatan</a></li>
+          <li><a href="/aset/">Aset</a></li>
           <li><a href="/kontak/">Kontak</a></li>
           <li><a href="/surat/">Siap Tanjung</a></li>
           <li>
@@ -239,6 +240,7 @@ function renderPage(item, others) {
     <a href="/profil/">Profil</a>
     <a href="/ruang-guru/">Ruang Guru</a>
     <a href="/galeri/">Galeri Kegiatan</a>
+    <a href="/aset/">Aset</a>
     <a href="/kontak/">Kontak</a>
     <a href="/surat/">Siap Tanjung</a>
     <a href="https://wa.me/6283838450617" target="_blank" rel="noopener">WhatsApp Kami</a>
