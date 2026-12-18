@@ -1,9 +1,10 @@
-const CACHE_NAME = 'pagora-tanjung-v2';
+const CACHE_NAME = 'pagora-tanjung-v3';
 const APP_SHELL = [
   '/index.html',
   '/profil/',
   '/ruang-guru/',
   '/galeri/',
+  '/aset/',
   '/kontak/',
   '/kegiatan/',
   '/css/style.css',
@@ -12,6 +13,8 @@ const APP_SHELL = [
   '/js/galeri-data.js',
   '/js/kegiatan.js',
   '/js/komentar.js',
+  '/js/aset.js',
+  '/css/aset.css',
   '/js/ui-feedback.js',
   '/js/supabase-config.js',
   '/assets/img/logo.png',
