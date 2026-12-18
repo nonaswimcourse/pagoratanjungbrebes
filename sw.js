@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pagora-tanjung-v3';
+const CACHE_NAME = 'pagora-tanjung-v4';
 const APP_SHELL = [
   '/index.html',
   '/profil/',
@@ -9,6 +9,7 @@ const APP_SHELL = [
   '/kegiatan/',
   '/css/style.css',
   '/js/script.js',
+  '/js/tema.js',
   '/js/data-loader.js',
   '/js/galeri-data.js',
   '/js/kegiatan.js',
