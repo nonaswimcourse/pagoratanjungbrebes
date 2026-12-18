@@ -1,0 +1,37 @@
+/* ---------------- ASET ---------------- */
+#aset{padding:140px 0 90px;}
+.aset-tools{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:18px;}
+.aset-tools input[type=search]{
+  flex:1;min-width:220px;max-width:420px;padding:13px 16px;border-radius:12px;
+  border:1px solid var(--line);background:var(--bg-panel);color:var(--text);
+  font-family:'Plus Jakarta Sans',sans-serif;font-size:14.5px;
+}
+.aset-tools input[type=search]:focus{outline:none;border-color:var(--lime);}
+.aset-count{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--muted);letter-spacing:.5px;}
+.aset-panel{overflow:hidden;}
+.aset-scroll{overflow-x:auto;}
+.aset-table{width:100%;border-collapse:collapse;min-width:560px;}
+.aset-table th,.aset-table td{padding:16px 20px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line);font-size:14.5px;}
+.aset-table th{
+  font-family:'JetBrains Mono',monospace;font-size:11.5px;letter-spacing:1px;text-transform:uppercase;
+  color:var(--lime);background:var(--bg-panel-2);white-space:nowrap;
+}
+.aset-table tbody tr:last-child td{border-bottom:0;}
+.aset-table tbody tr:hover td{background:rgba(183,255,59,0.04);}
+.aset-table .col-no{width:64px;text-align:center;}
+.aset-table td:first-child{text-align:center;color:var(--muted);font-family:'JetBrains Mono',monospace;}
+.aset-table .col-jml{width:110px;text-align:center;}
+.aset-table td:nth-child(3){text-align:center;font-weight:700;}
+.aset-table td:nth-child(2){font-weight:700;}
+.aset-table td:nth-child(4){color:var(--muted);line-height:1.6;}
+.aset-table .aset-empty{text-align:center;color:var(--muted);padding:36px 20px;}
+@media(max-width:600px){
+  #aset{padding:110px 0 60px;}
+  .aset-table th,.aset-table td{padding:13px 14px;font-size:13.5px;}
+}
+
+/* Admin: kelola aset */
+.aset-admin-row{display:grid;grid-template-columns:1fr 110px;gap:18px;}
+@media(max-width:600px){.aset-admin-row{grid-template-columns:1fr;}}
+.aset-admin-item .admin-list-info .title{white-space:normal;}
+.aset-admin-item .meta{font-size:12.5px;color:var(--muted);}
