@@ -17,7 +17,7 @@
   color:var(--lime);background:var(--bg-panel-2);white-space:nowrap;
 }
 .aset-table tbody tr:last-child td{border-bottom:0;}
-.aset-table tbody tr:hover td{background:rgba(183,255,59,0.04);}
+.aset-table tbody tr:hover td{background:rgba(var(--accent-rgb),0.04);}
 .aset-table .col-no{width:64px;text-align:center;}
 .aset-table td:first-child{text-align:center;color:var(--muted);font-family:'JetBrains Mono',monospace;}
 .aset-table .col-jml{width:110px;text-align:center;}
