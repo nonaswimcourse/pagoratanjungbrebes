@@ -5,12 +5,12 @@
 
 (function () {
   const COLORS = {
-    bg: '#1c2124',
-    line: 'rgba(244,246,240,0.10)',
-    lime: '#b7ff3b',
+    bg: 'var(--bg-panel, #1c2124)',
+    line: 'var(--line, rgba(244,246,240,0.10))',
+    lime: 'var(--lime, #b7ff3b)',
     danger: '#ff5c5c',
-    text: '#f4f6f0',
-    muted: '#98a196'
+    text: 'var(--text, #f4f6f0)',
+    muted: 'var(--muted, #98a196)'
   };
 
   function ensureContainer() {
@@ -85,7 +85,7 @@
           <button data-role="confirm" style="
             padding:10px 20px;border-radius:100px;border:none;
             background:${danger ? COLORS.danger : COLORS.lime};
-            color:${danger ? '#2a0000' : '#12160f'};font-weight:700;cursor:pointer;
+            color:${danger ? '#2a0000' : 'var(--on-accent, #12160f)'};font-weight:700;cursor:pointer;
             font-family:'Plus Jakarta Sans',sans-serif;font-size:14px;
           ">${confirmText}</button>
         </div>
