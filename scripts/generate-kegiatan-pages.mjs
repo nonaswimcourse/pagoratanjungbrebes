@@ -192,7 +192,8 @@ function renderPage(item, others) {
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/style.css?v=20260729a">
+<link rel="stylesheet" href="/css/style.css?v=20261218a">
+<script src="/js/tema.js?v=20261218a"></script>
 </head>
 <body>
 <div id="pageLoader" class="page-loader">
@@ -308,7 +309,7 @@ function renderPage(item, others) {
 
 <footer>
   <div class="wrap" style="text-align:center;">
-    <p style="color:rgba(255,255,255,0.6);margin:0;font-size:14px;">
+    <p style="color:var(--muted);margin:0;font-size:14px;">
       © 2026 PAGORA TANJUNG
     </p>
   </div>
