@@ -9,8 +9,9 @@
 <link rel="icon" href="/icons/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/css/style.css?v=20260729a">
+<link rel="stylesheet" href="/css/style.css?v=20261218a">
 <link rel="stylesheet" href="/css/aset.css?v=20261218a">
+<script src="/js/tema.js?v=20261218a"></script>
 </head>
 <body>
 
@@ -87,6 +88,64 @@
 
     <!-- ===== DASHBOARD (muncul setelah login) ===== -->
     <div id="dashboard" style="display:none;">
+
+      <!-- ===== TEMA WARNA SITUS ===== -->
+      <div class="admin-panel" id="temaAdmin">
+        <p class="eyebrow">Tampilan Website</p>
+        <h2 style="font-size:26px;margin-bottom:8px;">Tema Warna Situs</h2>
+        <p class="tema-hint" style="margin-bottom:20px;">Pilih tema siap pakai atau atur warna sendiri. Perubahan langsung terlihat di halaman ini sebagai pratinjau, dan baru berlaku untuk seluruh pengunjung setelah menekan <b>Simpan Tema</b>.</p>
+
+        <div class="tema-presets" id="temaPresets"></div>
+
+        <div class="tema-colors">
+          <div class="tema-color-field">
+            <label for="tAccent">Warna Utama</label>
+            <div class="tema-color-row">
+              <input type="color" id="tAccent" data-key="accent">
+              <input type="text" id="tAccentHex" data-key="accent" maxlength="7" placeholder="#b7ff3b" spellcheck="false">
+            </div>
+            <p class="tema-hint">Tombol, judul kecil, garis, dan sorotan.</p>
+          </div>
+          <div class="tema-color-field">
+            <label for="tAccent2">Warna Aksen Kedua</label>
+            <div class="tema-color-row">
+              <input type="color" id="tAccent2" data-key="accent2">
+              <input type="text" id="tAccent2Hex" data-key="accent2" maxlength="7" placeholder="#ff8a3d" spellcheck="false">
+            </div>
+            <p class="tema-hint">Pendamping warna utama.</p>
+          </div>
+          <div class="tema-color-field">
+            <label for="tBg">Warna Latar</label>
+            <div class="tema-color-row">
+              <input type="color" id="tBg" data-key="bg">
+              <input type="text" id="tBgHex" data-key="bg" maxlength="7" placeholder="#14181a" spellcheck="false">
+            </div>
+            <p class="tema-hint">Latar halaman. Panel dan kartu menyesuaikan otomatis.</p>
+          </div>
+          <div class="tema-color-field">
+            <label for="tText">Warna Teks</label>
+            <div class="tema-color-row">
+              <input type="color" id="tText" data-key="text">
+              <input type="text" id="tTextHex" data-key="text" maxlength="7" placeholder="#f4f6f0" spellcheck="false">
+            </div>
+            <p class="tema-hint">Pastikan kontras dengan warna latar agar mudah dibaca.</p>
+          </div>
+        </div>
+
+        <div class="tema-preview">
+          <div class="pv-card">
+            <p class="eyebrow">Pratinjau</p>
+            <p>Seperti inilah tampilan kartu dan teks di website.</p>
+          </div>
+          <button type="button" class="btn btn-solid" style="margin-top:0;font-size:15px;" tabindex="-1">Tombol Utama</button>
+        </div>
+
+        <p id="temaError" class="error-text" style="display:none;"></p>
+        <div class="tema-actions">
+          <button type="button" class="btn btn-solid" id="temaSaveBtn">Simpan Tema</button>
+          <button type="button" class="btn btn-solid" id="temaResetBtn" style="background:transparent;color:var(--text);border:1px solid var(--line);">Kembalikan ke Bawaan</button>
+        </div>
+      </div>
 
       <div class="admin-panel">
         <p class="eyebrow" id="formMode">Tambah Kegiatan</p>
@@ -195,7 +254,7 @@
 
 <footer>
   <div class="wrap" style="text-align:center;">
-    <p style="color:rgba(255,255,255,0.6);margin:0;font-size:14px;">© 2026 PAGORA TANJUNG</p>
+    <p style="color:var(--muted);margin:0;font-size:14px;">© 2026 PAGORA TANJUNG</p>
   </div>
 </footer>
 
@@ -204,5 +263,6 @@
 <script src="/js/ui-feedback.js"></script>
 <script src="/js/admin.js"></script>
 <script src="/js/admin-aset.js"></script>
+<script src="/js/admin-tema.js"></script>
 </body>
 </html>
